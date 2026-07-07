@@ -36,7 +36,7 @@ python main.py
 
 Settings (from the main menu or the pause screen) let you toggle the music and adjust its volume. The pause menu options (RESUME / SETTINGS / MAIN MENU) are clickable as well as keyboard-driven.
 
-Bullets fire automatically every 0.35 seconds. Enemies spawn from the top and take 5 hits to destroy. Contact with an enemy costs 20 health.
+Bullets fire automatically every 0.22 seconds. Enemies spawn from the top and take 8 hits to destroy. Contact with an enemy costs 20 health.
 
 ## Project Layout
 

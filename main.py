@@ -88,7 +88,7 @@ spawn_timer = 0
 shoot_timer = 0
 bg_y = 0
 
-SHOOT_INTERVAL = 0.35  # seconds between shots
+SHOOT_INTERVAL = 0.22  # seconds between shots
 SPAWN_INTERVAL = 1.2   # seconds between enemy spawns
 
 # Menu buttons: hitboxes derived from the rendered labels so clicks always
