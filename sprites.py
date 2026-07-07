@@ -142,9 +142,9 @@ class Bullet(pygame.sprite.Sprite):
         self.pos_y = y
         self.rect.centerx = x
         self.rect.bottom = y
-        # Well above the player's boosted speed (600) so the plane
-        # can never catch up to its own shots.
-        self.speed = -900
+        # Way above the player's boosted speed (600) so shots visibly
+        # rocket ahead of the plane.
+        self.speed = -1600
         self.exploding = False
 
     def explode(self):
