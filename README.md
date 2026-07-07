@@ -28,9 +28,12 @@ python main.py
 | `W` / `A` / `S` / `D` or arrow keys | Move the plane |
 | `Shift` (Left or Right) | Boost (consumes energy, regenerates when released) |
 | `P` or `Esc` | Pause / resume |
+| `S` | Open settings (while paused) |
+| `M` | Toggle music (in settings) / main menu (while paused or game over) |
 | `R` | Restart (on the game-over screen) |
-| `M` | Return to main menu (on the game-over screen) |
-| Mouse click on `PLAY` / `EXIT` | Menu navigation |
+| Mouse click on `PLAY` / `SETTINGS` / `EXIT` | Menu navigation |
+
+Settings (from the main menu or the pause screen) let you toggle the music on and off.
 
 Bullets fire automatically every 0.6 seconds. Enemies spawn from the top. Contact with an enemy costs 20 health.
 

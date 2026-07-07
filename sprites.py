@@ -99,17 +99,25 @@ class Player(pygame.sprite.Sprite):
     def update(self, dt):
         keys = pygame.key.get_pressed()
         move = self.speed * dt
-        
-        if (keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]) and self.energy > 0:
-            move *= 1.5 
-            self.energy -= 30 * dt 
-        elif self.energy < 100:
-            self.energy += 10 * dt 
 
-        if keys[pygame.K_w] or keys[pygame.K_UP]: self.pos_y -= move
-        if keys[pygame.K_s] or keys[pygame.K_DOWN]: self.pos_y += move
-        if keys[pygame.K_a] or keys[pygame.K_LEFT]: self.pos_x -= move
-        if keys[pygame.K_d] or keys[pygame.K_RIGHT]: self.pos_x += move
+        if (keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]) and self.energy > 0:
+            move *= 1.5
+            self.energy -= 30 * dt
+        elif self.energy < 100:
+            self.energy += 10 * dt
+        self.energy = max(0, min(self.energy, 100))
+
+        dx = dy = 0
+        if keys[pygame.K_w] or keys[pygame.K_UP]: dy -= 1
+        if keys[pygame.K_s] or keys[pygame.K_DOWN]: dy += 1
+        if keys[pygame.K_a] or keys[pygame.K_LEFT]: dx -= 1
+        if keys[pygame.K_d] or keys[pygame.K_RIGHT]: dx += 1
+
+        # Normalize so diagonal movement isn't faster than straight movement.
+        if dx and dy:
+            move *= 0.7071
+        self.pos_x += dx * move
+        self.pos_y += dy * move
 
         half_w = self.rect.width / 2
         half_h = self.rect.height / 2
@@ -185,7 +193,12 @@ class Enemy(pygame.sprite.Sprite):
         if not self.dying:
             self.dying = True
             self.current_frame = 0
+            self.anim_timer = 0
             self.speed = 0
+            if self.explosion_frames:
+                center = self.rect.center
+                self.image = self.explosion_frames[0]
+                self.rect = self.image.get_rect(center=center)
 
     def update(self, dt):
         if not self.dying:

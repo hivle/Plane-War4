@@ -33,12 +33,24 @@ except (pygame.error, OSError):
     font_is_pixel = False
 
 # Audio
+music_loaded = False
+music_on = True
 try:
     pygame.mixer.music.load(os.path.join('resources','sound','Street Fighter - Guile Stage.mp3'))
     pygame.mixer.music.play(-1)
     pygame.mixer.music.set_volume(0.3)
+    music_loaded = True
 except (pygame.error, OSError):
     pass
+
+def set_music(on):
+    global music_on
+    music_on = on
+    if music_loaded:
+        if on:
+            pygame.mixer.music.unpause()
+        else:
+            pygame.mixer.music.pause()
 
 def draw_text(text, font, color, surface, x, y, align="left", aa=True):
     # Large pixel-font sizes (title, buttons) look best with AA on. HUD text
@@ -63,9 +75,53 @@ running = True
 in_menu = True
 paused = False
 game_over = False
+in_settings = False
 spawn_timer = 0
 shoot_timer = 0
 bg_y = 0
+
+# Menu buttons: hitboxes derived from the rendered labels so clicks always
+# line up with the text (the old hardcoded rects were offset from the labels).
+def label_rect(text, font, center, pad=(30, 16)):
+    return font.render(text, True, (0,0,0)).get_rect(center=center).inflate(*pad)
+
+PLAY_BTN = label_rect("PLAY", btnfont, (WIDTH//2, 415))
+MENU_SETTINGS_BTN = label_rect("SETTINGS", btnfont, (WIDTH//2, 515))
+EXIT_BTN = label_rect("EXIT", btnfont, (WIDTH//2, 615))
+
+# Settings screen buttons
+MUSIC_BTN = label_rect("MUSIC: OFF", btnfont, (WIDTH//2, HEIGHT//2))
+BACK_BTN = label_rect("BACK", btnfont, (WIDTH//2, HEIGHT//2 + 70))
+
+def draw_settings(surface):
+    overlay = pygame.Surface((WIDTH, HEIGHT))
+    overlay.set_alpha(200)
+    overlay.fill((0, 0, 0))
+    surface.blit(overlay, (0, 0))
+    draw_text("SETTINGS", titlefont, (255,255,255), surface, WIDTH//2, HEIGHT//2 - 100, "center")
+    music_label = "MUSIC: ON" if music_on else "MUSIC: OFF"
+    music_color = (120, 255, 120) if music_on else (255, 120, 120)
+    draw_text(music_label, btnfont, music_color, surface, WIDTH//2, HEIGHT//2, "center")
+    draw_text("BACK", btnfont, (200,200,200), surface, WIDTH//2, HEIGHT//2 + 70, "center")
+    draw_text("Click or press M to toggle, Esc to go back",
+              barfont, (160,160,160), surface, WIDTH//2, HEIGHT//2 + 130, "center")
+
+def settings_handle_event(event):
+    """Returns True if settings consumed the event. Closes itself on BACK/Esc."""
+    global in_settings
+    if event.type == pygame.KEYDOWN:
+        if event.key == pygame.K_m:
+            set_music(not music_on)
+        elif event.key in (pygame.K_ESCAPE, pygame.K_b):
+            in_settings = False
+        return True
+    if event.type == pygame.MOUSEBUTTONDOWN:
+        if MUSIC_BTN.collidepoint(event.pos):
+            set_music(not music_on)
+        elif BACK_BTN.collidepoint(event.pos):
+            in_settings = False
+        return True
+    return False
 
 # HUD: both bars stacked on the right, identical size, health on top, energy below
 BAR_FILL_W = 100
@@ -82,7 +138,8 @@ energy_alpha = 255.0
 health_alpha = 255.0
 
 def reset_game():
-    global player, spawn_timer, shoot_timer, bg_y, game_over, energy_alpha, health_alpha
+    global player, spawn_timer, shoot_timer, bg_y, game_over, paused, in_settings
+    global energy_alpha, health_alpha
     all_sprites.empty()
     enemies.empty()
     bullets.empty()
@@ -94,6 +151,8 @@ def reset_game():
     energy_alpha = 255.0
     health_alpha = 255.0
     game_over = False
+    paused = False
+    in_settings = False
 
 # --- MAIN LOOP ---
 while running:
@@ -103,31 +162,48 @@ while running:
     # --- MENU LOOP ---
     if in_menu:
         for event in pygame.event.get():
-            if event.type == pygame.QUIT: running = False
-            if event.type == pygame.MOUSEBUTTONDOWN:
-                mx, my = pygame.mouse.get_pos()
-                if 175 < mx < 295 and 400 < my < 430: in_menu = False
-                if 180 < mx < 300 and 600 < my < 630: running = False
+            if event.type == pygame.QUIT:
+                running = False
+            elif in_settings:
+                settings_handle_event(event)
+            elif event.type == pygame.MOUSEBUTTONDOWN:
+                if PLAY_BTN.collidepoint(event.pos): in_menu = False
+                elif MENU_SETTINGS_BTN.collidepoint(event.pos): in_settings = True
+                elif EXIT_BTN.collidepoint(event.pos): running = False
 
         screen.blit(menu_bg, (0,0))
         draw_text("PLANE WAR", titlefont, (255,255,255), screen, WIDTH//2, 100, "center")
         draw_text("PLAY", btnfont, (200,200,200), screen, WIDTH//2, 415, "center")
+        draw_text("SETTINGS", btnfont, (200,200,200), screen, WIDTH//2, 515, "center")
         draw_text("EXIT", btnfont, (200,200,200), screen, WIDTH//2, 615, "center")
+        if in_settings:
+            draw_settings(screen)
         pygame.display.flip()
-        continue 
+        continue
 
     # --- GAME LOOP ---
     for event in pygame.event.get():
-        if event.type == pygame.QUIT: running = False
-        if event.type == pygame.KEYDOWN:
+        if event.type == pygame.QUIT:
+            running = False
+        elif in_settings:
+            settings_handle_event(event)
+        elif event.type == pygame.KEYDOWN:
             if game_over:
                 if event.key == pygame.K_r:
                     reset_game()
                 elif event.key == pygame.K_m:
                     reset_game()
                     in_menu = True
+            elif paused:
+                if event.key in (pygame.K_p, pygame.K_ESCAPE):
+                    paused = False
+                elif event.key == pygame.K_s:
+                    in_settings = True
+                elif event.key == pygame.K_m:
+                    reset_game()
+                    in_menu = True
             elif event.key in (pygame.K_p, pygame.K_ESCAPE):
-                paused = not paused
+                paused = True
 
     if not paused and not game_over:
         # Shoot
@@ -223,13 +299,18 @@ while running:
     health_surf.set_alpha(int(health_alpha))
     screen.blit(health_surf, HEALTH_BOX.topleft)
 
-    if paused:
+    if paused and not in_settings:
         overlay = pygame.Surface((WIDTH, HEIGHT))
         overlay.set_alpha(128)
         overlay.fill((0, 0, 0))
         screen.blit(overlay, (0, 0))
-        draw_text("PAUSED", titlefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 - 20, "center")
-        draw_text("Press P to resume", arcadefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 + 30, "center")
+        draw_text("PAUSED", titlefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 - 40, "center")
+        draw_text("P - RESUME", arcadefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 + 20, "center")
+        draw_text("S - SETTINGS", arcadefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 + 50, "center")
+        draw_text("M - MAIN MENU", arcadefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 + 80, "center")
+
+    if in_settings:
+        draw_settings(screen)
 
     if game_over:
         overlay = pygame.Surface((WIDTH, HEIGHT))
