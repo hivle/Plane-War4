@@ -1,15 +1,18 @@
 import pygame
 import os
-from sprites import Player, Bullet, Enemy, load_img, WIDTH, HEIGHT
+from sprites import Player, Bullet, Enemy, load_img, convert_assets, WIDTH, HEIGHT
 
 # --- SETUP ---
 pygame.init()
-pygame.font.init()
-pygame.mixer.init()
 
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
 pygame.display.set_caption("Plane War Arcade")
 clock = pygame.time.Clock()
+convert_assets()
+
+# Disable OS text-input/IME processing (e.g. Chinese input methods) so WASD
+# reaches the game as raw key state instead of being captured for composition.
+pygame.key.stop_text_input()
 
 # --- LOAD BACKGROUNDS ---
 bg_img = load_img(os.path.join('resources','background.jpg'), (WIDTH, HEIGHT))
@@ -53,8 +56,6 @@ def set_music(on):
             pygame.mixer.music.pause()
 
 def draw_text(text, font, color, surface, x, y, align="left", aa=True):
-    # Large pixel-font sizes (title, buttons) look best with AA on. HUD text
-    # renders inline with AA off where pixel-perfect crispness matters.
     textobj = font.render(text, aa, color)
     textrect = textobj.get_rect()
     if align == "center":
@@ -80,8 +81,11 @@ spawn_timer = 0
 shoot_timer = 0
 bg_y = 0
 
+SHOOT_INTERVAL = 0.35  # seconds between shots
+SPAWN_INTERVAL = 1.2   # seconds between enemy spawns
+
 # Menu buttons: hitboxes derived from the rendered labels so clicks always
-# line up with the text (the old hardcoded rects were offset from the labels).
+# line up with the text.
 def label_rect(text, font, center, pad=(30, 16)):
     return font.render(text, True, (0,0,0)).get_rect(center=center).inflate(*pad)
 
@@ -93,35 +97,38 @@ EXIT_BTN = label_rect("EXIT", btnfont, (WIDTH//2, 615))
 MUSIC_BTN = label_rect("MUSIC: OFF", btnfont, (WIDTH//2, HEIGHT//2))
 BACK_BTN = label_rect("BACK", btnfont, (WIDTH//2, HEIGHT//2 + 70))
 
-def draw_settings(surface):
-    overlay = pygame.Surface((WIDTH, HEIGHT))
-    overlay.set_alpha(200)
-    overlay.fill((0, 0, 0))
-    surface.blit(overlay, (0, 0))
-    draw_text("SETTINGS", titlefont, (255,255,255), surface, WIDTH//2, HEIGHT//2 - 100, "center")
+# Shared full-screen dim layer for the pause/settings/game-over overlays,
+# created once instead of per frame.
+dim_overlay = pygame.Surface((WIDTH, HEIGHT))
+dim_overlay.fill((0, 0, 0))
+
+def dim(alpha):
+    dim_overlay.set_alpha(alpha)
+    screen.blit(dim_overlay, (0, 0))
+
+def draw_settings():
+    dim(200)
+    draw_text("SETTINGS", titlefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 - 100, "center")
     music_label = "MUSIC: ON" if music_on else "MUSIC: OFF"
     music_color = (120, 255, 120) if music_on else (255, 120, 120)
-    draw_text(music_label, btnfont, music_color, surface, WIDTH//2, HEIGHT//2, "center")
-    draw_text("BACK", btnfont, (200,200,200), surface, WIDTH//2, HEIGHT//2 + 70, "center")
+    draw_text(music_label, btnfont, music_color, screen, WIDTH//2, HEIGHT//2, "center")
+    draw_text("BACK", btnfont, (200,200,200), screen, WIDTH//2, HEIGHT//2 + 70, "center")
     draw_text("Click or press M to toggle, Esc to go back",
-              barfont, (160,160,160), surface, WIDTH//2, HEIGHT//2 + 130, "center")
+              barfont, (160,160,160), screen, WIDTH//2, HEIGHT//2 + 130, "center")
 
 def settings_handle_event(event):
-    """Returns True if settings consumed the event. Closes itself on BACK/Esc."""
+    """Handles input while the settings screen is open. Closes on BACK/Esc."""
     global in_settings
     if event.type == pygame.KEYDOWN:
         if event.key == pygame.K_m:
             set_music(not music_on)
         elif event.key in (pygame.K_ESCAPE, pygame.K_b):
             in_settings = False
-        return True
-    if event.type == pygame.MOUSEBUTTONDOWN:
+    elif event.type == pygame.MOUSEBUTTONDOWN:
         if MUSIC_BTN.collidepoint(event.pos):
             set_music(not music_on)
         elif BACK_BTN.collidepoint(event.pos):
             in_settings = False
-        return True
-    return False
 
 # HUD: both bars stacked on the right, identical size, health on top, energy below
 BAR_FILL_W = 100
@@ -136,6 +143,25 @@ ENERGY_BOX = pygame.Rect(HUD_X, ENERGY_BOX_Y, BOX_W, BOX_H)
 HUD_FADE_SPEED = 1000  # alpha units per second
 energy_alpha = 255.0
 health_alpha = 255.0
+
+# HUD labels never change, so render them once (AA off keeps the pixel font crisp)
+_hud_aa = not font_is_pixel
+ENERGY_LBL = barfont.render("ENERGY", _hud_aa, (255,255,255))
+LOW_ENERGY_LBL = barfont.render("LOW ENERGY", _hud_aa, (255, 60, 60))
+HEALTH_LBL = barfont.render("HEALTH", _hud_aa, (255,255,255))
+
+def draw_bar(box, frac, color, label, alpha):
+    bar = pygame.Surface((BOX_W, BOX_H), pygame.SRCALPHA)
+    pygame.draw.rect(bar, color, (2, 2, int(frac * BAR_FILL_W), BAR_FILL_H))
+    pygame.draw.rect(bar, (255,255,255), (0, 0, BOX_W, BOX_H), 2)
+    bar.blit(label, label.get_rect(center=(BOX_W // 2, BOX_H // 2)))
+    bar.set_alpha(int(alpha))
+    screen.blit(bar, box.topleft)
+
+def approach(value, target, step):
+    if value < target:
+        return min(value + step, target)
+    return max(value - step, target)
 
 def reset_game():
     global player, spawn_timer, shoot_timer, bg_y, game_over, paused, in_settings
@@ -177,7 +203,7 @@ while running:
         draw_text("SETTINGS", btnfont, (200,200,200), screen, WIDTH//2, 515, "center")
         draw_text("EXIT", btnfont, (200,200,200), screen, WIDTH//2, 615, "center")
         if in_settings:
-            draw_settings(screen)
+            draw_settings()
         pygame.display.flip()
         continue
 
@@ -208,19 +234,19 @@ while running:
     if not paused and not game_over:
         # Shoot
         shoot_timer += dt
-        if shoot_timer > 0.6:
+        if shoot_timer > SHOOT_INTERVAL:
             b = Bullet(player.rect.centerx, player.rect.top)
             all_sprites.add(b)
             bullets.add(b)
-            shoot_timer -= 0.6
+            shoot_timer -= SHOOT_INTERVAL
 
         # Spawn
         spawn_timer += dt
-        if spawn_timer > 1.2:
+        if spawn_timer > SPAWN_INTERVAL:
             e = Enemy()
             all_sprites.add(e)
             enemies.add(e)
-            spawn_timer -= 1.2
+            spawn_timer -= SPAWN_INTERVAL
 
         all_sprites.update(dt)
 
@@ -229,7 +255,6 @@ while running:
         for enemy, bullet_list in hits.items():
             if enemy.dying:
                 continue
-
             for b in bullet_list:
                 if not b.exploding:
                     b.explode()
@@ -237,22 +262,18 @@ while running:
                     if enemy.hp <= 0:
                         enemy.die()
 
-        # --- COLLISION: PLAYER vs ENEMIES (UPDATED) ---
-        # Change True to False so the enemy stays alive to play animation
-        hit_player = pygame.sprite.spritecollide(player, enemies, False)
+        # --- COLLISION: PLAYER vs ENEMIES ---
+        # Enemies stay in the group while dying so the explosion can play.
+        for e in pygame.sprite.spritecollide(player, enemies, False):
+            if not e.dying:
+                player.health -= 20
+                e.die()
 
-        if hit_player:
-            for e in hit_player:
-                # Only trigger damage if the enemy isn't ALREADY exploding
-                if not e.dying:
-                    player.health -= 20
-                    e.die() # Trigger the explosion animation
+        if player.health <= 0:
+            player.health = 0
+            game_over = True
 
-            if player.health <= 0:
-                player.health = 0
-                game_over = True
-
-        # Draw Background
+        # Scroll background
         bg_y += 100 * dt
         if bg_y >= HEIGHT: bg_y = 0
 
@@ -262,61 +283,27 @@ while running:
     all_sprites.draw(screen)
 
     # UI: fade each HUD box out when the plane flies over it
-    energy_target = 0 if player.rect.colliderect(ENERGY_BOX) else 255
-    health_target = 0 if player.rect.colliderect(HEALTH_BOX) else 255
     step = HUD_FADE_SPEED * dt
-    if energy_alpha < energy_target:
-        energy_alpha = min(energy_alpha + step, energy_target)
-    elif energy_alpha > energy_target:
-        energy_alpha = max(energy_alpha - step, energy_target)
-    if health_alpha < health_target:
-        health_alpha = min(health_alpha + step, health_target)
-    elif health_alpha > health_target:
-        health_alpha = max(health_alpha - step, health_target)
+    energy_alpha = approach(energy_alpha, 0 if player.rect.colliderect(ENERGY_BOX) else 255, step)
+    health_alpha = approach(health_alpha, 0 if player.rect.colliderect(HEALTH_BOX) else 255, step)
 
-    aa = not font_is_pixel
-
-    # Energy bar (bottom)
-    energy_fill = int(max(0, min(player.energy, 100)) / 100 * BAR_FILL_W)
-    energy_surf = pygame.Surface((BOX_W, BOX_H), pygame.SRCALPHA)
-    pygame.draw.rect(energy_surf, (0,0,255), (2, 2, energy_fill, BAR_FILL_H))
-    pygame.draw.rect(energy_surf, (255,255,255), (0, 0, BOX_W, BOX_H), 2)
-    if player.energy < 30 and (pygame.time.get_ticks() // 300) % 2 == 0:
-        label = barfont.render("LOW ENERGY", aa, (255, 60, 60))
-    else:
-        label = barfont.render("ENERGY", aa, (255,255,255))
-    energy_surf.blit(label, label.get_rect(center=(BOX_W // 2, BOX_H // 2)))
-    energy_surf.set_alpha(int(energy_alpha))
-    screen.blit(energy_surf, ENERGY_BOX.topleft)
-
-    # Health bar (top, same size as energy bar)
-    health_fill = int(max(0, min(player.health, 100)) / 100 * BAR_FILL_W)
-    health_surf = pygame.Surface((BOX_W, BOX_H), pygame.SRCALPHA)
-    pygame.draw.rect(health_surf, (255,0,0), (2, 2, health_fill, BAR_FILL_H))
-    pygame.draw.rect(health_surf, (255,255,255), (0, 0, BOX_W, BOX_H), 2)
-    label = barfont.render("HEALTH", aa, (255,255,255))
-    health_surf.blit(label, label.get_rect(center=(BOX_W // 2, BOX_H // 2)))
-    health_surf.set_alpha(int(health_alpha))
-    screen.blit(health_surf, HEALTH_BOX.topleft)
+    low_energy = player.energy < 30 and (pygame.time.get_ticks() // 300) % 2 == 0
+    draw_bar(ENERGY_BOX, player.energy / 100, (0,0,255),
+             LOW_ENERGY_LBL if low_energy else ENERGY_LBL, energy_alpha)
+    draw_bar(HEALTH_BOX, max(0, player.health) / 100, (255,0,0), HEALTH_LBL, health_alpha)
 
     if paused and not in_settings:
-        overlay = pygame.Surface((WIDTH, HEIGHT))
-        overlay.set_alpha(128)
-        overlay.fill((0, 0, 0))
-        screen.blit(overlay, (0, 0))
+        dim(128)
         draw_text("PAUSED", titlefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 - 40, "center")
         draw_text("P - RESUME", arcadefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 + 20, "center")
         draw_text("S - SETTINGS", arcadefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 + 50, "center")
         draw_text("M - MAIN MENU", arcadefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 + 80, "center")
 
     if in_settings:
-        draw_settings(screen)
+        draw_settings()
 
     if game_over:
-        overlay = pygame.Surface((WIDTH, HEIGHT))
-        overlay.set_alpha(180)
-        overlay.fill((0, 0, 0))
-        screen.blit(overlay, (0, 0))
+        dim(180)
         draw_text("GAME OVER", titlefont, (255, 60, 60), screen, WIDTH//2, HEIGHT//2 - 40, "center")
         draw_text("R - RESTART", arcadefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 + 20, "center")
         draw_text("M - MAIN MENU", arcadefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 + 50, "center")

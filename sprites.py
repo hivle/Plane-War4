@@ -1,8 +1,7 @@
 import pygame
 import os
-import random  # <--- Added this back!
+import random
 
-# --- 1. FORCE INIT ---
 pygame.init()
 
 # --- CONSTANTS ---
@@ -17,6 +16,9 @@ def load_img(path, size=None):
             return surf
         img = pygame.image.load(path)
         if size: img = pygame.transform.scale(img, size)
+        # Converting to the display format makes every subsequent blit cheaper.
+        if pygame.display.get_surface():
+            img = img.convert_alpha()
         return img
     except (pygame.error, OSError):
         surf = pygame.Surface(size if size else (50,50))
@@ -30,15 +32,12 @@ def slice_4x4(sheet):
     sheet_w, sheet_h = sheet.get_size()
     frame_w = sheet_w // 4
     frame_h = sheet_h // 4
-    
+
     for row in range(4):
         for col in range(4):
-            x = col * frame_w
-            y = row * frame_h
-            rect = pygame.Rect(x, y, frame_w, frame_h)
+            rect = pygame.Rect(col * frame_w, row * frame_h, frame_w, frame_h)
             try:
-                image = sheet.subsurface(rect)
-                image = pygame.transform.scale(image, (60, 60))
+                image = pygame.transform.scale(sheet.subsurface(rect), (60, 60))
                 frames.append(image)
             except (pygame.error, ValueError):
                 pass
@@ -49,15 +48,11 @@ def slice_row(sheet, total_frames):
     frames = []
     sheet_w, sheet_h = sheet.get_size()
     frame_w = sheet_w // total_frames
-    
+
     for i in range(total_frames):
-        x = i * frame_w
-        # Cut the frame from the sheet
-        rect = pygame.Rect(x, 0, frame_w, sheet_h)
+        rect = pygame.Rect(i * frame_w, 0, frame_w, sheet_h)
         try:
-            image = sheet.subsurface(rect)
-            # Scale to 30x30 for the game
-            image = pygame.transform.scale(image, (30, 30))
+            image = pygame.transform.scale(sheet.subsurface(rect), (30, 30))
             frames.append(image)
         except (pygame.error, ValueError):
             pass
@@ -67,32 +62,39 @@ def slice_row(sheet, total_frames):
 plane_img = load_img(os.path.join('resources','plane.png'), (50, 50))
 enemy_img = load_img(os.path.join('resources','HENRY.png'), (50, 50))
 
-# 1. Explosion Sheet (4x4)
-explosion_sheet = load_img(os.path.join('resources','explosion.png')) 
-explosion_anim = slice_4x4(explosion_sheet)
+# Explosion sheet (4x4)
+explosion_anim = slice_4x4(load_img(os.path.join('resources','explosion.png')))
 
-# 2. Bullet Sheet (1 Row, 7 Frames)
-bullet_sheet = load_img(os.path.join('resources', 'sprites', 'bullet.png'))
-all_bullet_frames = slice_row(bullet_sheet, 7)
-
-# Split the frames:
-# First 4 frames = Travel (b1-b4)
-travel_frames = all_bullet_frames[:4] 
-# Last 3 frames = Hit (b5-b7)
+# Bullet sheet (1 row, 7 frames): first 4 = travel spin, last 3 = hit
+all_bullet_frames = slice_row(load_img(os.path.join('resources','sprites','bullet.png')), 7)
+travel_frames = all_bullet_frames[:4]
 hit_frames = all_bullet_frames[4:]
+
+def convert_assets():
+    """Convert module-level assets to the display format for faster blitting.
+
+    These load at import time, before the window exists, so main.py calls
+    this once right after pygame.display.set_mode().
+    """
+    global plane_img, enemy_img, explosion_anim, travel_frames, hit_frames
+    plane_img = plane_img.convert_alpha()
+    enemy_img = enemy_img.convert_alpha()
+    explosion_anim = [f.convert_alpha() for f in explosion_anim]
+    travel_frames = [f.convert_alpha() for f in travel_frames]
+    hit_frames = [f.convert_alpha() for f in hit_frames]
 
 
 # --- CLASSES ---
 
 class Player(pygame.sprite.Sprite):
     def __init__(self):
-        super().__init__() 
+        super().__init__()
         self.image = plane_img
         self.rect = self.image.get_rect()
         self.pos_x = WIDTH // 2
         self.pos_y = HEIGHT - 100
         self.rect.center = (self.pos_x, self.pos_y)
-        self.speed = 400 
+        self.speed = 400
         self.energy = 100
         self.health = 100
 
@@ -126,27 +128,29 @@ class Player(pygame.sprite.Sprite):
         self.rect.center = (int(self.pos_x), int(self.pos_y))
 
 class Bullet(pygame.sprite.Sprite):
+    TRAVEL_FRAME_TIME = 0.25  # spin speed while flying
+    HIT_FRAME_TIME = 0.05
+
     def __init__(self, x, y):
         super().__init__()
-        self.travel_anim = travel_frames
-        self.hit_anim = hit_frames
-        self.frames = self.travel_anim 
-        
+        self.frames = travel_frames
         self.current_frame = 0
         self.anim_timer = 0
         self.image = self.frames[0]
         self.rect = self.image.get_rect()
-        
+
         self.pos_y = y
         self.rect.centerx = x
         self.rect.bottom = y
-        self.speed = -250 
+        # Faster than the player's boosted speed (600) so the plane
+        # can't outrun its own shots.
+        self.speed = -700
         self.exploding = False
 
     def explode(self):
         if not self.exploding:
             self.exploding = True
-            self.frames = self.hit_anim
+            self.frames = hit_frames
             self.current_frame = 0
             self.image = self.frames[0]
             self.anim_timer = 0
@@ -156,9 +160,9 @@ class Bullet(pygame.sprite.Sprite):
         if not self.exploding:
             self.pos_y += self.speed * dt
             self.rect.centery = int(self.pos_y)
-        
+
         self.anim_timer += dt
-        threshold = 0.05 if self.exploding else 0.50
+        threshold = self.HIT_FRAME_TIME if self.exploding else self.TRAVEL_FRAME_TIME
 
         while self.anim_timer >= threshold:
             self.anim_timer -= threshold
@@ -167,8 +171,7 @@ class Bullet(pygame.sprite.Sprite):
                 if self.exploding:
                     self.kill()
                     return
-                else:
-                    self.current_frame = 0
+                self.current_frame = 0
             self.image = self.frames[self.current_frame]
 
         if self.rect.bottom < 0: self.kill()
@@ -181,11 +184,10 @@ class Enemy(pygame.sprite.Sprite):
         self.pos_y = -self.rect.height
         self.rect.x = random.randint(0, WIDTH - self.rect.width)
         self.rect.y = self.pos_y
-        self.speed = random.randint(200, 300) 
-        self.hp = 2
-        
+        self.speed = random.randint(200, 300)
+        self.hp = 5
+
         self.dying = False
-        self.explosion_frames = explosion_anim
         self.current_frame = 0
         self.anim_timer = 0
 
@@ -195,9 +197,9 @@ class Enemy(pygame.sprite.Sprite):
             self.current_frame = 0
             self.anim_timer = 0
             self.speed = 0
-            if self.explosion_frames:
+            if explosion_anim:
                 center = self.rect.center
-                self.image = self.explosion_frames[0]
+                self.image = explosion_anim[0]
                 self.rect = self.image.get_rect(center=center)
 
     def update(self, dt):
@@ -210,14 +212,12 @@ class Enemy(pygame.sprite.Sprite):
                 self.anim_timer -= 0.05
                 self.current_frame += 1
 
-                if self.current_frame >= len(self.explosion_frames):
+                if self.current_frame >= len(explosion_anim):
                     self.kill()
                     return
 
                 center = self.rect.center
-                self.image = self.explosion_frames[self.current_frame]
-                self.rect = self.image.get_rect()
-                self.rect.center = center
+                self.image = explosion_anim[self.current_frame]
+                self.rect = self.image.get_rect(center=center)
 
         if self.rect.top > HEIGHT: self.kill()
-        
