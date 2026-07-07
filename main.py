@@ -38,10 +38,11 @@ except (pygame.error, OSError):
 # Audio
 music_loaded = False
 music_on = True
+music_volume = 0.3
 try:
     pygame.mixer.music.load(os.path.join('resources','sound','Street Fighter - Guile Stage.mp3'))
     pygame.mixer.music.play(-1)
-    pygame.mixer.music.set_volume(0.3)
+    pygame.mixer.music.set_volume(music_volume)
     music_loaded = True
 except (pygame.error, OSError):
     pass
@@ -54,6 +55,12 @@ def set_music(on):
             pygame.mixer.music.unpause()
         else:
             pygame.mixer.music.pause()
+
+def change_volume(delta):
+    global music_volume
+    music_volume = max(0.0, min(1.0, round(music_volume + delta, 1)))
+    if music_loaded:
+        pygame.mixer.music.set_volume(music_volume)
 
 def draw_text(text, font, color, surface, x, y, align="left", aa=True):
     textobj = font.render(text, aa, color)
@@ -94,8 +101,15 @@ MENU_SETTINGS_BTN = label_rect("SETTINGS", btnfont, (WIDTH//2, 515))
 EXIT_BTN = label_rect("EXIT", btnfont, (WIDTH//2, 615))
 
 # Settings screen buttons
-MUSIC_BTN = label_rect("MUSIC: OFF", btnfont, (WIDTH//2, HEIGHT//2))
-BACK_BTN = label_rect("BACK", btnfont, (WIDTH//2, HEIGHT//2 + 70))
+MUSIC_BTN = label_rect("MUSIC: OFF", btnfont, (WIDTH//2, HEIGHT//2 - 10))
+VOL_DOWN_BTN = label_rect("-", btnfont, (WIDTH//2 - 100, HEIGHT//2 + 55), pad=(36, 24))
+VOL_UP_BTN = label_rect("+", btnfont, (WIDTH//2 + 100, HEIGHT//2 + 55), pad=(36, 24))
+BACK_BTN = label_rect("BACK", btnfont, (WIDTH//2, HEIGHT//2 + 120))
+
+# Pause menu buttons (clickable, same spots the labels are drawn)
+PAUSE_RESUME_BTN = label_rect("RESUME", arcadefont, (WIDTH//2, HEIGHT//2 + 20), pad=(20, 10))
+PAUSE_SETTINGS_BTN = label_rect("SETTINGS", arcadefont, (WIDTH//2, HEIGHT//2 + 50), pad=(20, 10))
+PAUSE_MENU_BTN = label_rect("MAIN MENU", arcadefont, (WIDTH//2, HEIGHT//2 + 80), pad=(20, 10))
 
 # Shared full-screen dim layer for the pause/settings/game-over overlays,
 # created once instead of per frame.
@@ -111,10 +125,14 @@ def draw_settings():
     draw_text("SETTINGS", titlefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 - 100, "center")
     music_label = "MUSIC: ON" if music_on else "MUSIC: OFF"
     music_color = (120, 255, 120) if music_on else (255, 120, 120)
-    draw_text(music_label, btnfont, music_color, screen, WIDTH//2, HEIGHT//2, "center")
-    draw_text("BACK", btnfont, (200,200,200), screen, WIDTH//2, HEIGHT//2 + 70, "center")
-    draw_text("Click or press M to toggle, Esc to go back",
-              barfont, (160,160,160), screen, WIDTH//2, HEIGHT//2 + 130, "center")
+    draw_text(music_label, btnfont, music_color, screen, WIDTH//2, HEIGHT//2 - 10, "center")
+    draw_text("-", btnfont, (200,200,200), screen, WIDTH//2 - 100, HEIGHT//2 + 55, "center")
+    draw_text(f"VOLUME {int(music_volume * 100)}%", arcadefont, (255,255,255),
+              screen, WIDTH//2, HEIGHT//2 + 55, "center")
+    draw_text("+", btnfont, (200,200,200), screen, WIDTH//2 + 100, HEIGHT//2 + 55, "center")
+    draw_text("BACK", btnfont, (200,200,200), screen, WIDTH//2, HEIGHT//2 + 120, "center")
+    draw_text("M toggles music, Left/Right set volume, Esc goes back",
+              barfont, (160,160,160), screen, WIDTH//2, HEIGHT//2 + 170, "center")
 
 def settings_handle_event(event):
     """Handles input while the settings screen is open. Closes on BACK/Esc."""
@@ -122,11 +140,19 @@ def settings_handle_event(event):
     if event.type == pygame.KEYDOWN:
         if event.key == pygame.K_m:
             set_music(not music_on)
+        elif event.key in (pygame.K_LEFT, pygame.K_MINUS):
+            change_volume(-0.1)
+        elif event.key in (pygame.K_RIGHT, pygame.K_EQUALS, pygame.K_PLUS):
+            change_volume(0.1)
         elif event.key in (pygame.K_ESCAPE, pygame.K_b):
             in_settings = False
     elif event.type == pygame.MOUSEBUTTONDOWN:
         if MUSIC_BTN.collidepoint(event.pos):
             set_music(not music_on)
+        elif VOL_DOWN_BTN.collidepoint(event.pos):
+            change_volume(-0.1)
+        elif VOL_UP_BTN.collidepoint(event.pos):
+            change_volume(0.1)
         elif BACK_BTN.collidepoint(event.pos):
             in_settings = False
 
@@ -230,6 +256,14 @@ while running:
                     in_menu = True
             elif event.key in (pygame.K_p, pygame.K_ESCAPE):
                 paused = True
+        elif event.type == pygame.MOUSEBUTTONDOWN and paused and not game_over:
+            if PAUSE_RESUME_BTN.collidepoint(event.pos):
+                paused = False
+            elif PAUSE_SETTINGS_BTN.collidepoint(event.pos):
+                in_settings = True
+            elif PAUSE_MENU_BTN.collidepoint(event.pos):
+                reset_game()
+                in_menu = True
 
     if not paused and not game_over:
         # Shoot
@@ -295,9 +329,11 @@ while running:
     if paused and not in_settings:
         dim(128)
         draw_text("PAUSED", titlefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 - 40, "center")
-        draw_text("P - RESUME", arcadefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 + 20, "center")
-        draw_text("S - SETTINGS", arcadefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 + 50, "center")
-        draw_text("M - MAIN MENU", arcadefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 + 80, "center")
+        draw_text("RESUME", arcadefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 + 20, "center")
+        draw_text("SETTINGS", arcadefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 + 50, "center")
+        draw_text("MAIN MENU", arcadefont, (255,255,255), screen, WIDTH//2, HEIGHT//2 + 80, "center")
+        draw_text("Click or press P / S / M", barfont, (160,160,160),
+                  screen, WIDTH//2, HEIGHT//2 + 120, "center")
 
     if in_settings:
         draw_settings()

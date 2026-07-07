@@ -30,10 +30,11 @@ python main.py
 | `P` or `Esc` | Pause / resume |
 | `S` | Open settings (while paused) |
 | `M` | Toggle music (in settings) / main menu (while paused or game over) |
+| `Left` / `Right` | Adjust music volume (in settings) |
 | `R` | Restart (on the game-over screen) |
-| Mouse click on `PLAY` / `SETTINGS` / `EXIT` | Menu navigation |
+| Mouse | Click any menu, pause, or settings button |
 
-Settings (from the main menu or the pause screen) let you toggle the music on and off.
+Settings (from the main menu or the pause screen) let you toggle the music and adjust its volume. The pause menu options (RESUME / SETTINGS / MAIN MENU) are clickable as well as keyboard-driven.
 
 Bullets fire automatically every 0.35 seconds. Enemies spawn from the top and take 5 hits to destroy. Contact with an enemy costs 20 health.
 
