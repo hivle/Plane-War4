@@ -128,7 +128,7 @@ class Player(pygame.sprite.Sprite):
         self.rect.center = (int(self.pos_x), int(self.pos_y))
 
 class Bullet(pygame.sprite.Sprite):
-    TRAVEL_FRAME_TIME = 0.2  # spin speed while flying
+    TRAVEL_FRAME_TIME = 0.08  # spin speed while flying
     HIT_FRAME_TIME = 0.05
 
     def __init__(self, x, y):
@@ -142,9 +142,9 @@ class Bullet(pygame.sprite.Sprite):
         self.pos_y = y
         self.rect.centerx = x
         self.rect.bottom = y
-        # Way above the player's boosted speed (600) so shots visibly
-        # rocket ahead of the plane.
-        self.speed = -1600
+        # Faster than the player's boosted speed (600) so shots pull
+        # ahead of the plane, but slow enough that the spin reads.
+        self.speed = -800
         self.exploding = False
 
     def explode(self):
@@ -185,7 +185,7 @@ class Enemy(pygame.sprite.Sprite):
         self.rect.x = random.randint(0, WIDTH - self.rect.width)
         self.rect.y = self.pos_y
         self.speed = random.randint(200, 300)
-        self.hp = 15
+        self.hp = 8
 
         self.dying = False
         self.current_frame = 0
