@@ -185,7 +185,7 @@ class Enemy(pygame.sprite.Sprite):
         self.rect.x = random.randint(0, WIDTH - self.rect.width)
         self.rect.y = self.pos_y
         self.speed = random.randint(200, 300)
-        self.hp = 8
+        self.hp = 15
 
         self.dying = False
         self.current_frame = 0
