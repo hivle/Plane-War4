@@ -52,6 +52,17 @@ def fit_box(img, box):
     return scale(img, (max(1, round(w * k)), max(1, round(h * k))))
 
 
+def outlined(img, color=(0, 0, 0)):
+    """Copy of img with a 1-pixel outline so it stays visible on any background."""
+    w, h = img.get_size()
+    out = pygame.Surface((w + 2, h + 2), pygame.SRCALPHA)
+    edge = tint(img, color)
+    for dx, dy in ((0, 1), (2, 1), (1, 0), (1, 2)):
+        out.blit(edge, (dx, dy))
+    out.blit(img, (1, 1))
+    return out
+
+
 def pad(img, size):
     """Centre an image on a transparent canvas so every animation frame is the same size."""
     canvas = pygame.Surface(size, pygame.SRCALPHA)
@@ -322,7 +333,7 @@ def load_all():
     IMG["missile"] = add_color(IMG["rocket"], (0, 70, 130))     # your homing missiles: blue
     # Green score ring, spinning like a coin (the frames squeeze it sideways).
     ring = scale(_sheet_part(sheet, RING_RECT, "O"), (18, 30))
-    IMG["ring"] = [pad(scale(ring, (w, 30)), (18, 30)) for w in (18, 14, 8, 2, 8, 14)]
+    IMG["ring"] = [outlined(pad(scale(ring, (w, 30)), (18, 30)), (15, 35, 15)) for w in (18, 14, 8, 2, 8, 14)]
     if sheet is None:
         blast = [placeholder_orb((255, 150, 40), 4 + 2 * i) for i in range(10)]
     else:
@@ -497,6 +508,10 @@ MUSIC = {
     "stage3": ("stage3.ogg", "stage3.mp3"),
     "boss": ("boss.ogg", "boss.mp3"),
 }
+# The tracks were mastered at different loudness. These gains (measured RMS, scaled to
+# the stage 1 track) make the volume setting sound the same on every track.
+# If you swap in different music, change or remove its entry.
+MUSIC_GAIN = {"menu.ogg": 0.38, "stage2.ogg": 0.34, "stage3.ogg": 0.34, "boss.ogg": 0.62}
 _current_track = None
 
 
@@ -529,7 +544,7 @@ def play_music(track, volume, enabled):
 def set_music(volume, enabled):
     if not pygame.mixer.get_init() or _current_track is None:
         return
-    pygame.mixer.music.set_volume(volume)
+    pygame.mixer.music.set_volume(volume * MUSIC_GAIN.get(os.path.basename(_current_track), 1.0))
     if enabled:
         pygame.mixer.music.unpause()
     else:

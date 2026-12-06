@@ -113,7 +113,7 @@ BOSSES = {
                         about="ROCKET VOLLEYS AND RING BURSTS"),
     "carrier": dict(name="CARRIER", hp=1200, width=130, art="boss2", tint=(0, 35, 95),
                     about="LAUNCHES DRONE SQUADRONS"),
-    "warlord": dict(name="WARLORD", hp=1600, width=120, art="boss3", tint=(95, 0, 55),
+    "warlord": dict(name="WARLORD", hp=1600, width=130, art="boss3", tint=(95, 0, 55),
                     about="SPIRAL STORMS AND HOMING ROCKETS"),
 }
 

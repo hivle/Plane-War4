@@ -149,10 +149,10 @@ class GameScene(Scene):
         self.wave_time = 0.0
         self.plan = self.build_wave(self.wave)
         stage = C.STAGES[self.stage]
-        if (self.wave - 1) % C.BOSS_EVERY == 0:          # first wave of a stage: new map
-            if self.bg_index != self.stage:
-                self.bg_index = self.stage
-                self.bg_y %= IMG["backgrounds"][self.bg_index].get_height()
+        if self.bg_index != self.stage:                  # entering a new stage: its map
+            self.bg_index = self.stage
+            self.bg_y %= IMG["backgrounds"][self.bg_index].get_height()
+        if (self.wave - 1) % C.BOSS_EVERY == 0:          # first wave of a stage
             loop = f" - LOOP {self.loop + 1}" if self.loop else ""
             self.banner = (f"STAGE {self.stage + 1}", stage["name"] + loop, C.HIGHLIGHT, 3.0)
             self.app.play_music(stage["music"])

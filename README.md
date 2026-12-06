@@ -87,12 +87,15 @@ effect volume, screen shake, an FPS counter, fullscreen, the default difficulty
 and a high-score reset. Settings and high scores are saved to `save_data.json`
 next to the game.
 
-## Adding art and sound
+## Art, sound and music
 
-Some sprites don't have art yet, so the game draws labelled placeholders and
-synthesizes its sound effects. See [`resources/ASSETS.md`](resources/ASSETS.md)
-for every file the game looks for. Dropping in a file with the right name
-replaces its placeholder automatically.
+The pick-ups, shield, enemy bullets, stage 2 and 3 maps and bosses, extra
+music and sound effects are free CC0 assets from Kenney and OpenGameArt; see
+[`resources/CREDITS.md`](resources/CREDITS.md).
+[`resources/ASSETS.md`](resources/ASSETS.md) lists every file the game looks
+for. To swap one, drop in a file with the same name. If a file is missing,
+the game draws a labelled placeholder or synthesizes the sound instead, so it
+always runs.
 
 ## Project layout
 
