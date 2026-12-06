@@ -251,11 +251,12 @@ class GameScene(Scene):
             for dx, angle in C.WEAPON_PATTERNS[p.weapon]:
                 self.bullets.add(Bullet(p.pos.x + dx, p.rect.top + 8, angle))
                 self.shots_fired += 1
-            # Every few volleys a fireball joins the bolts from the nose.
+            # Every few volleys a burst of fireballs joins the bolts: one per weapon level.
             self.volleys += 1
             if self.volleys % C.FIREBALL_EVERY == 0:
-                self.bullets.add(FireBullet(p.pos.x, p.rect.top + 8))
-                self.shots_fired += 1
+                for dx, angle in C.FIREBALL_PATTERNS[p.weapon]:
+                    self.bullets.add(FireBullet(p.pos.x + dx, p.rect.top + 8, angle))
+                    self.shots_fired += 1
             self.muzzle = 0.04
             assets.play("shoot")
         if p.missiles > 0:

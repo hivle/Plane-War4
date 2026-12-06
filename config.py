@@ -56,7 +56,14 @@ FIRE_INTERVAL = 0.1          # 10 volleys per second
 RAPID_FIRE_MULT = 0.67       # interval multiplier while RAPID is active (x1.5 fire rate)
 BULLET_SPEED = 800           # clearly faster than the boosted plane (600)
 BULLET_DAMAGE = 1
-FIREBALL_EVERY = 3           # every 3rd volley also fires a spinning fireball from the nose
+FIREBALL_EVERY = 3           # every 3rd volley also fires a burst of spinning fireballs
+# The burst grows with the weapon level: (x offset, angle in degrees) per fireball.
+FIREBALL_PATTERNS = {
+    1: [(0, 0)],
+    2: [(-10, -4), (10, 4)],
+    3: [(0, 0), (-14, -8), (14, 8)],
+    4: [(-8, -3), (8, 3), (-20, -11), (20, 11)],
+}
 FIREBALL_SPEED = 640         # a little slower than the bolts so the swirl shows (boosted plane: 600)
 FIREBALL_DAMAGE = 1
 FIREBALL_SPIN_TIME = 0.06    # seconds per frame of the fireball's swirl

@@ -238,11 +238,11 @@ class Bullet(Entity):
 class FireBullet(Bullet):
     """The spinning fireball that flies with the bolts: a little slower, so its swirl shows."""
 
-    def __init__(self, x, y):
+    def __init__(self, x, y, angle=0):
         # Each one starts at its own point in the swirl and spins at its own pace.
         self.spin = Anim(IMG["fireball"], C.FIREBALL_SPIN_TIME * random.uniform(0.75, 1.3))
         self.spin.index = random.randrange(len(self.spin.frames))
-        super().__init__(x, y, image=self.spin.frames[self.spin.index], speed=C.FIREBALL_SPEED)
+        super().__init__(x, y, angle, self.spin.frames[self.spin.index], C.FIREBALL_SPEED)
         self.damage = C.FIREBALL_DAMAGE
 
     def update(self, dt):
