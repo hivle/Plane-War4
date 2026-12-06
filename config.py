@@ -54,7 +54,7 @@ MAX_BOMBS = 3
 # --- Player weapons ---------------------------------------------------------------
 FIRE_INTERVAL = 0.1          # 10 volleys per second
 RAPID_FIRE_MULT = 0.67       # interval multiplier while RAPID is active (x1.5 fire rate)
-BULLET_SPEED = 640           # slow enough to see the fireball spin, still ahead of the boosted plane (600)
+BULLET_SPEED = 800           # clearly faster than the boosted plane (600)
 BULLET_DAMAGE = 1
 BULLET_SPIN_TIME = 0.04      # seconds per frame of the spinning fireball (a full turn every 0.16 s)
 # (x offset from the nose, angle in degrees) for each stream. Every level fires
