@@ -1,4 +1,8 @@
-"""Settings and high scores, saved as JSON in save_data.json next to the game."""
+"""Settings and high scores, saved as JSON in save_data.json next to the game.
+
+In a web browser files vanish when the tab closes, so there the same JSON is
+kept in the browser's localStorage instead.
+"""
 import json
 import os
 
@@ -6,7 +10,19 @@ import config
 from assets import BASE_DIR
 
 SAVE_PATH = os.path.join(BASE_DIR, "save_data.json")
+STORAGE_KEY = "plane-war-save"
 MAX_SCORES = 10
+
+
+def _storage():
+    """The browser's localStorage, or None outside a browser."""
+    if not config.WEB:
+        return None
+    try:
+        import platform as browser  # pygbag's bridge to JavaScript
+        return browser.window.localStorage
+    except Exception:
+        return None
 
 DEFAULT_SETTINGS = {
     "music_on": True,
@@ -62,10 +78,14 @@ def _clean_scores(raw):
 
 def load():
     """Return (settings, high_scores). A missing or corrupt file gives the defaults."""
+    store = _storage()
     try:
-        with open(SAVE_PATH, encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError):
+        if store is not None:
+            data = json.loads(str(store.getItem(STORAGE_KEY) or "{}"))
+        else:
+            with open(SAVE_PATH, encoding="utf-8") as f:
+                data = json.load(f)
+    except Exception:
         data = {}
     if not isinstance(data, dict):
         data = {}
@@ -74,6 +94,13 @@ def load():
 
 def save(settings, scores):
     """Write atomically (temp file + rename) so a crash can't corrupt the save."""
+    store = _storage()
+    if store is not None:
+        try:
+            store.setItem(STORAGE_KEY, json.dumps({"settings": settings, "high_scores": scores}))
+        except Exception:
+            pass  # storage blocked or full: the game still works
+        return
     tmp = SAVE_PATH + ".tmp"
     try:
         with open(tmp, "w", encoding="utf-8") as f:

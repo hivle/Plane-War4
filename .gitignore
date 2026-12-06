@@ -11,3 +11,6 @@ desktop.ini
 # Local save data (settings + high scores)
 save_data.json
 save_data.json.tmp
+
+# Web build output (python build_web.py)
+build_web/

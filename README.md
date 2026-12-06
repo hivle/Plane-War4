@@ -4,6 +4,21 @@ A vertical-scrolling arcade shooter built in Python with Pygame. It started as
 a Grade 10 CS project and has grown into a full arcade game: waves of enemies,
 a three-phase boss, power-ups, combos, high scores and a complete menu system.
 
+## Play in your browser
+
+**https://hivle.github.io/plane-war/** (no download). The same pygame game runs
+in the browser using [pygbag](https://pygame-web.github.io/). The first visit
+downloads about 15-25 MB; click the game once to start it and turn the sound on.
+
+Differences from the desktop version: settings and high scores are kept in
+your browser, there's no Quit or Fullscreen option (use the web page's own),
+and stage 1 plays the stage 2 music.
+
+To build the web version yourself: `pip install pygbag`, then
+`python build_web.py --serve` and open http://localhost:8000. It is rebuilt
+and published automatically on every update to `main`
+(see `.github/workflows/web.yml`).
+
 ## Requirements
 
 - Python 3.8+
