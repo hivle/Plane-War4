@@ -12,6 +12,11 @@ pointing **down** for enemies.
 Third-party files and their licences are listed in [`CREDITS.md`](CREDITS.md).
 They are all CC0, and the in-game Credits screen reads that file.
 
+**The original assets are always kept and used:** `plane.png`, `HENRY.png`,
+`enemy.png`, `explosion.png`, `sprites/bullet.png`, `background.jpg`,
+`menupicture.jpg`, `Fonts/ka1.ttf` and the Street Fighter track. New files
+only fill in things that had no art before; none of them replace an original.
+
 ## Art
 
 | File | Size in game | Used for |
@@ -26,7 +31,6 @@ They are all CC0, and the in-game Credits screen reads that file.
 | `sprites/shield.png` | 72 x 76 | Shield bubble around the player |
 | `sprites/boss2.png` | 130 wide | Stage 2 boss, **Carrier** |
 | `sprites/boss3.png` | 130 wide | Stage 3 boss, **Warlord** |
-| `sprites/boss.png` | 110 wide | *Optional.* Stage 1 boss. Until it exists, the Dreadnought is the airship from `enemy.png` |
 | `background.jpg` | 450 x 700 | Stage 1 map, Desert Canyon |
 | `backgrounds/stage2.png` | 450 wide, 700+ tall | Stage 2 map, Coastline |
 | `backgrounds/stage3.png` | 450 wide, 700+ tall | Stage 3 map, Night Front |

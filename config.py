@@ -106,10 +106,11 @@ GUNSHIP = dict(hp=60, speed=90, score=1500, rings=6, width=58, hover_y=130, hove
 # Shared by every boss: where it stops after flying in, the invulnerable pause
 # between phases, and the rings it drops.
 BOSS = dict(y=150, break_time=1.5, phase_rings=8, death_rings=20, score=20000)
-# One boss per stage. Art: the airship from enemy.png (tinted for stages 2 and 3)
-# until resources/sprites/boss.png, boss2.png or boss3.png exists.
+# One boss per stage. The Dreadnought is always the original airship from
+# enemy.png (art=None). The others use resources/sprites/boss2.png and boss3.png,
+# or a tinted airship if those files are missing.
 BOSSES = {
-    "dreadnought": dict(name="DREADNOUGHT", hp=800, width=110, art="boss", tint=None,
+    "dreadnought": dict(name="DREADNOUGHT", hp=800, width=110, art=None, tint=None,
                         about="ROCKET VOLLEYS AND RING BURSTS"),
     "carrier": dict(name="CARRIER", hp=1200, width=130, art="boss2", tint=(0, 35, 95),
                     about="LAUNCHES DRONE SQUADRONS"),

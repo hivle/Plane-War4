@@ -318,11 +318,12 @@ def load_all():
     airship = [pygame.transform.rotate(_sheet_part(sheet, r, "GUNSHIP"), 90) for r in AIRSHIP_RECTS]
     IMG["gunship"] = [fit_width(f, C.GUNSHIP["width"]) for f in airship]
     # One boss per stage: its own art if resources/sprites/<art>.png exists, otherwise a
-    # giant (tinted) airship.
+    # giant (tinted) airship. art=None means "always the original airship".
     for key, boss in C.BOSSES.items():
-        art = load_image(res("sprites", boss["art"] + ".png"))
+        art = load_image(res("sprites", boss["art"] + ".png")) if boss["art"] else None
         if art is None:
-            MISSING.append(f"sprites/{boss['art']}.png")
+            if boss["art"]:
+                MISSING.append(f"sprites/{boss['art']}.png")
             frames = [fit_width(f, boss["width"]) for f in airship]
             if boss["tint"]:
                 frames = [add_color(f, boss["tint"]) for f in frames]
