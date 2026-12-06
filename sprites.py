@@ -236,12 +236,11 @@ class Bullet(Entity):
 
 
 class Missile(Entity):
-    """Homing fireball fired by the MISSILE power-up: slow enough to watch it swirl."""
+    """Homing rocket fired by the MISSILE power-up (a blue-tinted copy of the enemy rocket)."""
 
     def __init__(self, pos, side):
         self.vel = pygame.Vector2(side * 0.5, -1).normalize() * C.MISSILE_SPEED
-        self.anim = Anim(IMG["fireball"], C.FIREBALL_SPIN_TIME)
-        super().__init__(self.anim.frames[0], pos)
+        super().__init__(heading_image(IMG["missile"], self.vel), pos)
         self.life = 3.0
         self.target = None
         self.damage = C.MISSILE_DAMAGE
@@ -256,7 +255,7 @@ class Missile(Entity):
             limit = math.degrees(C.MISSILE_TURN) * dt
             self.vel.rotate_ip(max(-limit, min(limit, turn)))
         self.pos += self.vel * dt
-        self.set_image(self.anim.update(dt))
+        self.set_image(heading_image(IMG["missile"], self.vel))
         particles.trail(self.pos - self.vel.normalize() * 10)
         self.life -= dt
         if self.life <= 0 or self.offscreen():
@@ -280,6 +279,18 @@ class EnemyShot(Entity):
         self.sync()
         if self.offscreen(20):
             self.kill()
+
+
+class Fireball(EnemyShot):
+    """A swirling fireball: the heavier enemies' shot. Same speed and damage as an orb."""
+
+    def __init__(self, pos, vel, damage):
+        self.anim = Anim(IMG["fireball"], C.FIREBALL_SPIN_TIME)
+        super().__init__(pos, vel, damage, self.anim.frames[0])
+
+    def update(self, dt, particles=None, target=None):
+        self.set_image(self.anim.update(dt))
+        super().update(dt)
 
 
 class Rocket(EnemyShot):
@@ -392,7 +403,7 @@ class Ace(Enemy):
         self.fire_timer -= dt
         if self.fire_timer <= 0 and 0 < self.pos.x < C.WIDTH:
             self.fire_timer = C.ACE["fire_every"]
-            game.fire_orbs(self.pos + (0, 22), count=3, spread=15, aimed=True)
+            game.fire_orbs(self.pos + (0, 22), count=3, spread=15, aimed=True, shot=Fireball)
         self.sync()
         if t >= 1.0:
             self.leave()
@@ -456,7 +467,7 @@ class Gunship(Enemy):
                 game.fire_rocket(self.pos + (0, 55))
             if self.spread_timer <= 0:
                 self.spread_timer = g["spread_every"]
-                game.fire_orbs(self.pos + (0, 50), count=3, spread=24)
+                game.fire_orbs(self.pos + (0, 50), count=3, spread=24, shot=Fireball)
             if self.time >= g["hover_time"]:
                 self.state = "leave"
         else:
@@ -690,7 +701,7 @@ class Ring(Entity):
 POWERUPS = {
     "power":   dict(letter="P", color=C.ORANGE, name="POWER", desc="WEAPON LEVEL UP", weight=20),
     "rapid":   dict(letter="R", color=C.HIGHLIGHT, name="RAPID", desc="FASTER FIRE FOR 8S", weight=14),
-    "missile": dict(letter="M", color=C.PURPLE, name="MISSILES", desc="HOMING FIREBALLS FOR 12S", weight=12),
+    "missile": dict(letter="M", color=C.PURPLE, name="MISSILES", desc="HOMING ROCKETS FOR 12S", weight=12),
     "shield":  dict(letter="S", color=C.CYAN, name="SHIELD", desc="BLOCKS ALL DAMAGE FOR 8S", weight=12),
     "heal":    dict(letter="H", color=C.RED, name="REPAIR", desc="RESTORES 30 HEALTH", weight=16),
     "energy":  dict(letter="E", color=C.BLUE, name="OVERDRIVE", desc="FREE BOOST FOR 6S", weight=8),

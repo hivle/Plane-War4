@@ -266,8 +266,9 @@ class GameScene(Scene):
             self.enemy_sound_timer = 0.06
             assets.play(name)
 
-    def fire_orbs(self, pos, count=1, spread=0, aimed=False):
-        """Enemy orbs: straight down, or aimed at the player, fanned by `spread` degrees."""
+    def fire_orbs(self, pos, count=1, spread=0, aimed=False, shot=EnemyShot):
+        """Enemy orbs: straight down, or aimed at the player, fanned by `spread` degrees.
+        `shot=Fireball` fires swirling fireballs instead (they behave the same)."""
         if self.dead_timer is not None:
             return
         angle = 90.0                            # straight down (screen y points down)
@@ -278,7 +279,7 @@ class GameScene(Scene):
         speed = C.ENEMY_BULLET_SPEED * self.shot_speed
         for i in range(count):
             vel = pygame.Vector2(speed, 0).rotate(angle + (i - (count - 1) / 2) * spread)
-            self.shots.add(EnemyShot(pos, vel, C.ORB_DAMAGE))
+            self.shots.add(shot(pos, vel, C.ORB_DAMAGE))
         self.enemy_sound("enemy_shoot")
 
     def fire_ring(self, pos, count):

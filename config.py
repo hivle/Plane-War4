@@ -67,7 +67,7 @@ WEAPON_PATTERNS = {
 MAX_WEAPON_LEVEL = 4
 MISSILE_INTERVAL = 0.55      # seconds between homing-missile pairs
 MISSILE_SPEED = 520
-FIREBALL_SPIN_TIME = 0.06    # seconds per frame of the homing fireball's swirl
+FIREBALL_SPIN_TIME = 0.06    # seconds per frame of an enemy fireball's swirl
 MISSILE_TURN = 5.0           # radians per second
 MISSILE_DAMAGE = 3
 
