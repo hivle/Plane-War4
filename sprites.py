@@ -285,8 +285,12 @@ class Fireball(EnemyShot):
     """A swirling fireball: the heavier enemies' shot. Same speed and damage as an orb."""
 
     def __init__(self, pos, vel, damage):
-        self.anim = Anim(IMG["fireball"], C.FIREBALL_SPIN_TIME)
-        super().__init__(pos, vel, damage, self.anim.frames[0])
+        # Each fireball starts at its own point in the swirl and spins at its own pace,
+        # so a spread of them doesn't turn in step.
+        self.anim = Anim(IMG["fireball"], C.FIREBALL_SPIN_TIME * random.uniform(0.75, 1.3))
+        self.anim.index = random.randrange(len(self.anim.frames))
+        self.anim.timer = random.uniform(0, self.anim.frame_time)
+        super().__init__(pos, vel, damage, self.anim.frames[self.anim.index])
 
     def update(self, dt, particles=None, target=None):
         self.set_image(self.anim.update(dt))
