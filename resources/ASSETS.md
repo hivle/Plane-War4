@@ -26,7 +26,7 @@ only fill in things that had no art before; none of them replace an original.
 | `enemy.png` | sheet | Every part is used: propeller pod = **Drone** (2 frames), armoured airship = **Gunship** and the stage 1 boss **Dreadnought** (4 frames), rocket = enemy rockets and (tinted blue) your homing missiles, green ring = **score rings**, 13-frame fireball = big explosions |
 | `explosion.png` | 72 | Standard explosion (4x4 frames) |
 | `sprites/shot.png` | 8 x 32 | Your shot: a bolt pointing up (turned for angled shots) |
-| `sprites/bullet.png` | 24 wide / 30 x 25 | Fireball sheet: 4 spinning frames = the fireballs the **Ace** and **Gunship** shoot, then 3 impact frames = where one of your shots lands |
+| `sprites/bullet.png` | 30 x 25 | Fireball sheet: 4 spinning frames = the fireballs the **Ace** and **Gunship** shoot, then 3 impact frames = where one of your shots lands |
 | `sprites/powerup_*.png` | 28 x 28 | The seven pick-ups: `power` (orange), `rapid` (yellow), `missile` (purple), `shield` (cyan), `heal` (red), `energy` (blue), `bomb` (white) |
 | `sprites/enemy_bullet.png` | 20 x 20 | Enemy orb (only the bright core hurts) |
 | `sprites/shield.png` | 72 x 76 | Shield bubble around the player |

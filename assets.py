@@ -314,8 +314,7 @@ def load_all():
     row = _image_or_placeholder("sprites/bullet.png", lambda: placeholder_box((168, 20), (255, 140, 0), ""))
     fw = row.get_width() // 7
     cells = [row.subsurface((i * fw, 0, fw, row.get_height())) for i in range(7)]
-    swirl = cells[0].get_bounding_rect().unionall([f.get_bounding_rect() for f in cells[1:4]])
-    IMG["fireball"] = [fit_width(f.subsurface(swirl), 24) for f in cells[:4]]   # cropped to the flame
+    IMG["fireball"] = [scale(f, (30, 25)) for f in cells[:4]]       # the size it always was
     IMG["bullet_hit"] = [scale(f, (30, 25)) for f in cells[4:]]
 
     IMG["explosion"] = [scale(f, (72, 72)) for f in grid_frames(_image_or_placeholder(
