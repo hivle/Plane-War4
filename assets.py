@@ -441,7 +441,10 @@ def synth(*layers, seed=1):
         data = array.array("h", (max(-peak, min(peak, int(s * peak))) for s in samples for _ in range(channels)))
     else:  # 8-bit mixers are rare; stay silent rather than sound wrong
         return _Silent()
-    return pygame.mixer.Sound(buffer=data.tobytes())
+    try:
+        return pygame.mixer.Sound(buffer=data.tobytes())
+    except Exception:  # some mixers (e.g. in a browser) can't play raw samples
+        return _Silent()
 
 
 def load_sound(name, layers):
@@ -510,7 +513,9 @@ def play(name):
 # ------------------------------------------------------------------- music ---
 # Optional extra tracks fall back to the main theme when their file is missing.
 MUSIC = {
-    "game": ("Street Fighter - Guile Stage.mp3",),      # stage 1, and the fallback for all
+    # Stage 1, and the fallback for all. The web version leaves the .mp3 out
+    # (see build_web.py), so there stage 1 shares the stage 2 track.
+    "game": ("Street Fighter - Guile Stage.mp3", "stage2.ogg"),
     "menu": ("menu.ogg", "menu.mp3"),
     "stage2": ("stage2.ogg", "stage2.mp3"),
     "stage3": ("stage3.ogg", "stage3.mp3"),

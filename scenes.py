@@ -135,8 +135,9 @@ class MainMenu(MenuScene):
             Button("HOW TO PLAY", lambda: app.push(HowToPlay(app)), "CONTROLS - POWER-UPS - ENEMIES"),
             Button("SETTINGS", lambda: app.push(SettingsMenu(app)), "SOUND - DISPLAY - DIFFICULTY"),
             Button("CREDITS", lambda: app.push(Credits(app)), "WHO MADE WHAT"),
-            Button("QUIT", app.quit, "LEAVE THE GAME"),
         ]
+        if not C.WEB:       # in a browser tab there is nothing to quit to
+            items.append(Button("QUIT", app.quit, "LEAVE THE GAME"))
         super().__init__(app, items, top=330, spacing=44)
 
     def enter(self):
@@ -264,12 +265,14 @@ class SettingsMenu(MenuScene):
                    hint="LEFT AND RIGHT CHANGE THE VOLUME"),
             Toggle("SHAKE", lambda: s["screen_shake"], setter("screen_shake"), "SCREEN SHAKE ON BIG EXPLOSIONS"),
             Toggle("SHOW FPS", lambda: s["show_fps"], setter("show_fps"), "FRAME COUNTER IN THE CORNER"),
+            None if C.WEB else
             Toggle("FULLSCREEN", lambda: s["fullscreen"], lambda v: app.toggle_fullscreen(), "ALSO F11 ANY TIME"),
             Choice("DIFFICULTY", [(n, n.upper()) for n in C.DIFFICULTIES], lambda: s["difficulty"],
                    setter("difficulty"), "DEFAULT CHOICE ON THE PLAY SCREEN"),
             Button("RESET SCORES", self.confirm_reset, "ERASE THE HIGH SCORE TABLE"),
             Button("BACK", self.back, "SAVE AND RETURN"),
         ]
+        items = [item for item in items if item is not None]
         super().__init__(app, items, top=215, spacing=40, size=C.TEXT_SMALL, width=340, overlay=overlay)
         self.hides_overlays = overlay       # opened from pause: hide the pause menu behind it
 
@@ -382,12 +385,15 @@ class HowToPlay(MenuScene):
             y += 38
 
     def _page_0(self, surface, box):
-        self._rows(surface, box, [
+        rows = [
             ("WASD", "FLY"), ("ARROWS", "ALSO FLY"), ("SHIFT", "BOOST WHILE MOVING"),
             ("X OR B", "DROP A BOMB"), ("P OR ESC", "PAUSE"), ("F11", "FULLSCREEN"),
             ("FIRE", "AUTOMATIC"), ("ENERGY", "REFILLS WHEN SHIFT IS UP"),
             ("RINGS", "RAISE THE SCORE MULTIPLIER"), ("BOSS", "EVERY 5TH WAVE"),
-        ])
+        ]
+        if C.WEB:
+            rows.remove(("F11", "FULLSCREEN"))
+        self._rows(surface, box, rows)
 
     def _page_1(self, surface, box):
         from sprites import POWERUPS
@@ -486,8 +492,9 @@ class PauseMenu(MenuScene):
             Button("SETTINGS", lambda: app.push(SettingsMenu(app, overlay=True)), "SOUND AND DISPLAY"),
             Button("HOW TO PLAY", lambda: app.push(HowToPlay(app, overlay=True)), "CONTROLS AND POWER-UPS"),
             Button("MAIN MENU", self.to_menu, "ABANDON THIS RUN"),
-            Button("QUIT GAME", self.quit_game, "CLOSE PLANE WAR"),
         ]
+        if not C.WEB:
+            items.append(Button("QUIT GAME", self.quit_game, "CLOSE PLANE WAR"))
         super().__init__(app, items, top=250, spacing=42, overlay=True)
 
     def handle_event(self, event):

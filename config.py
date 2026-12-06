@@ -1,5 +1,9 @@
 """Every tuning number and shared constant lives here, so balancing the game
 never means hunting through the code."""
+import sys
+
+# True when the game runs in a web browser (built with pygbag, see build_web.py)
+WEB = sys.platform == "emscripten"
 
 # --- Window ----------------------------------------------------------------
 WIDTH, HEIGHT = 450, 700

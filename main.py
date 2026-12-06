@@ -4,11 +4,13 @@ The game is a stack of scenes (menus, the game itself, overlays like pause).
 Only the top scene gets input and updates; overlay scenes are drawn on top of
 the scene underneath them.
 """
+import asyncio
+
 import pygame
 
 import assets
 import save
-from config import WIDTH, HEIGHT, FPS, MAX_DT, TITLE, WHITE, TEXT_TINY, CLICK_GUARD_MS
+from config import WIDTH, HEIGHT, FPS, MAX_DT, TITLE, WHITE, TEXT_TINY, CLICK_GUARD_MS, WEB
 import ui
 
 
@@ -20,7 +22,12 @@ class App:
             pygame.mixer.set_num_channels(16)
         self.settings, self.scores = save.load()
         # SCALED lets fullscreen (and big monitors) enlarge the 450x700 game crisply.
-        flags = pygame.SCALED | (pygame.FULLSCREEN if self.settings["fullscreen"] else 0)
+        # In a browser the web page sizes the game instead.
+        if WEB:
+            self.settings["fullscreen"] = False
+            flags = 0
+        else:
+            flags = pygame.SCALED | (pygame.FULLSCREEN if self.settings["fullscreen"] else 0)
         try:
             self.screen = pygame.display.set_mode((WIDTH, HEIGHT), flags)
         except pygame.error:
@@ -88,6 +95,8 @@ class App:
         assets.play_music(track, self.settings["music_volume"], self.settings["music_on"])
 
     def toggle_fullscreen(self):
+        if WEB:
+            return  # the web page has its own fullscreen button
         try:
             pygame.display.toggle_fullscreen()
         except pygame.error:
@@ -148,12 +157,21 @@ class App:
         self.draw()
         pygame.display.flip()
 
-    def run(self):
+    async def run(self):
+        """The game loop. It's async so the web version can hand control back to
+        the browser every frame (await asyncio.sleep(0)); on the desktop that
+        costs nothing."""
         while self.running:
             self.frame(min(self.clock.tick(FPS) / 1000, MAX_DT))
+            await asyncio.sleep(0)
         self.save()
-        pygame.quit()
+        if not WEB:
+            pygame.quit()
+
+
+async def main():
+    await App().run()
 
 
 if __name__ == "__main__":
-    App().run()
+    asyncio.run(main())
