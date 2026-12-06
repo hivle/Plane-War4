@@ -36,8 +36,12 @@ Listed most-visible first.
 | `sprites/powerup_energy.png` | 28 x 28 | Energy / overdrive pick-up (blue "E") |
 | `sprites/powerup_bomb.png` | 28 x 28 | Bomb pick-up (white "B") |
 | `sprites/enemy_bullet.png` | 20 x 20 | Round glowing enemy shot (only its bright middle hurts, so a soft glow is fine) |
-| `sprites/boss.png` | 110 px wide | A big boss ship seen from above, **nose pointing down** |
+| `sprites/boss.png` | 110 px wide | Stage 1 boss (Dreadnought). Optional: the airship from `enemy.png` is used until then |
+| `sprites/boss2.png` | 130 px wide | Stage 2 boss (Carrier), seen from above, **nose pointing down** |
+| `sprites/boss3.png` | 120 px wide | Stage 3 boss (Warlord), seen from above, **nose pointing down** |
 | `sprites/shield.png` | about 72 x 76 | A translucent bubble drawn around the player |
+| `backgrounds/stage2.png` (or `.jpg`) | 450 wide, 700+ tall | Stage 2 map, Coastline (ocean/shore from above). A 450 x 1400 strip that loops top-to-bottom is ideal |
+| `backgrounds/stage3.png` (or `.jpg`) | 450 wide, 700+ tall | Stage 3 map, Night Front (forest, snow or a night base from above) |
 
 Pick-ups look best as round or capsule icons with a clear symbol, all in one
 matching style. Keep the colours: green is reserved for score rings and
@@ -48,8 +52,15 @@ Ships should be top-down pixel art like `plane.png`.
 
 | File | When it plays |
 | --- | --- |
-| `sound/menu.ogg` (or `.mp3`) | Menus (falls back to the main track) |
-| `sound/boss.ogg` (or `.mp3`) | Boss fights (falls back to the main track) |
+| `sound/menu.ogg` (or `.mp3`) | Menus |
+| `sound/stage2.ogg` (or `.mp3`) | Stage 2 |
+| `sound/stage3.ogg` (or `.mp3`) | Stage 3 |
+| `sound/boss.ogg` (or `.mp3`) | Boss fights |
+
+Each falls back to the main track (stage 1's music) until its file exists.
+
+If you add assets made by other people, list them in `CREDITS.md` (columns:
+file, source, author, licence). The in-game Credits screen reads it.
 
 ### Optional sound effects
 

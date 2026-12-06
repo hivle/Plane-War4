@@ -215,6 +215,25 @@ def _image_or_placeholder(rel_path, make_placeholder, alpha=True):
     return img
 
 
+def asset_credits():
+    """Distinct 'author - licence' entries from resources/CREDITS.md (a markdown table
+    with columns: file | source | author | licence). Empty if the file doesn't exist."""
+    try:
+        with open(res("CREDITS.md"), encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return []
+    entries = []
+    for line in lines:
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) < 4 or not cells[0] or set(cells[0]) <= set("-: ") or cells[0].lower() == "file":
+            continue
+        entry = f"{cells[2]} - {cells[3]}"
+        if entry not in entries:
+            entries.append(entry)
+    return entries
+
+
 def optional_art(name, size, make_placeholder):
     """Art the owner hasn't found yet: resources/sprites/<name>.png scaled to size,
     or a placeholder. Dropping that file in replaces the placeholder automatically."""

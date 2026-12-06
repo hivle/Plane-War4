@@ -444,23 +444,32 @@ class Credits(MenuScene):
     LINES = [
         ("ORIGINAL GAME", "GRADE 10 CS PROJECT"),
         ("ENGINE", "PYGAME"),
-        ("MUSIC", "GUILE THEME - STREET FIGHTER II"),
         ("FONT", "KARMATIC ARCADE"),
-        ("PLACEHOLDER ART", "DRAWN IN CODE"),
-        ("SOUND EFFECTS", "SYNTHESIZED IN CODE"),
+        ("STAGE 1 MUSIC", "GUILE THEME - STREET FIGHTER II"),
     ]
 
     def __init__(self, app):
-        super().__init__(app, [Button("BACK", self.back)], top=C.HEIGHT - 90)
+        super().__init__(app, [Button("BACK", self.back)], top=C.HEIGHT - 70)
+        # Authors of the free assets, read from resources/CREDITS.md.
+        self.assets = [ui.safe(entry)[:44] for entry in assets.asset_credits()][:8]
 
     def draw(self, surface):
         self.draw_background(surface)
-        ui.draw_text(surface, self.title, C.TEXT_LARGE, C.WHITE, (C.WIDTH // 2, 120))
-        y = 200
+        ui.draw_text(surface, self.title, C.TEXT_LARGE, C.WHITE, (C.WIDTH // 2, 90))
+        y = 150
         for heading, text in self.LINES:
             ui.draw_text(surface, heading, C.TEXT_TINY, C.GREY, (C.WIDTH // 2, y))
             ui.draw_text(surface, text, C.TEXT_SMALL, C.WHITE, (C.WIDTH // 2, y + 20))
-            y += 62
+            y += 52
+        ui.draw_text(surface, "FREE ART SOUND AND MUSIC" if self.assets else "PLACEHOLDER ART AND SOUND",
+                     C.TEXT_TINY, C.GREY, (C.WIDTH // 2, y))
+        y += 22
+        for entry in self.assets or ["DRAWN AND SYNTHESIZED IN CODE"]:
+            ui.draw_text(surface, entry, C.TEXT_TINY, C.WHITE, (C.WIDTH // 2, y))
+            y += 18
+        if self.assets:
+            ui.draw_text(surface, "FULL LIST IN RESOURCES - CREDITS.MD", C.TEXT_TINY, C.DARK_GREY,
+                         (C.WIDTH // 2, y + 8))
         self.menu.draw(surface)
 
 

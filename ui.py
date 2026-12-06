@@ -29,6 +29,12 @@ def text_surface(text, size, color, shadow=True):
     return surf
 
 
+def safe(text):
+    """Upper-case text with characters the pixel font can't draw turned into spaces."""
+    cleaned = "".join(" " if c in assets.UNSUPPORTED_CHARS else c for c in text.upper())
+    return " ".join(cleaned.split())
+
+
 def draw_text(surface, text, size, color, pos, anchor="center", shadow=True):
     """Draw text with any Rect anchor ("center", "midleft", "topright", ...)."""
     surf = text_surface(text, size, color, shadow)
