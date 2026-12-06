@@ -8,7 +8,7 @@ import config as C
 import ui
 from assets import IMG
 from scenes import Scene, PauseMenu, GameOver
-from sprites import (Player, Bullet, Missile, EnemyShot, Rocket, Fighter, Ace, Drone, Gunship, Boss,
+from sprites import (Player, Bullet, FireBullet, Missile, EnemyShot, Rocket, Fighter, Ace, Drone, Gunship, Boss,
                      BOSS_TYPES, Ring, PowerUp, POWERUPS, Effect, Particles, touching, touching_core, flash_of)
 
 SCREEN = pygame.Rect(0, 0, C.WIDTH, C.HEIGHT)
@@ -67,6 +67,7 @@ class GameScene(Scene):
         self.ring_step_timer = 0.0
         self.time_alive = 0.0
         self.fire_timer = self.missile_timer = self.hit_sound_timer = self.bomb_lockout = 0.0
+        self.volleys = 0            # counts player volleys (every few, a fireball joins in)
         self.hitstop = self.shake = self.flash = self.hurt_flash = self.muzzle = 0.0
         self.shockwave = None                     # [centre, radius, enemies already hit]
         self.bg_y = 0.0
@@ -250,6 +251,11 @@ class GameScene(Scene):
             for dx, angle in C.WEAPON_PATTERNS[p.weapon]:
                 self.bullets.add(Bullet(p.pos.x + dx, p.rect.top + 8, angle))
                 self.shots_fired += 1
+            # Every few volleys a fireball joins the bolts from the nose.
+            self.volleys += 1
+            if self.volleys % C.FIREBALL_EVERY == 0:
+                self.bullets.add(FireBullet(p.pos.x, p.rect.top + 8))
+                self.shots_fired += 1
             self.muzzle = 0.04
             assets.play("shoot")
         if p.missiles > 0:
@@ -266,9 +272,8 @@ class GameScene(Scene):
             self.enemy_sound_timer = 0.06
             assets.play(name)
 
-    def fire_orbs(self, pos, count=1, spread=0, aimed=False, shot=EnemyShot):
-        """Enemy orbs: straight down, or aimed at the player, fanned by `spread` degrees.
-        `shot=Fireball` fires swirling fireballs instead (they behave the same)."""
+    def fire_orbs(self, pos, count=1, spread=0, aimed=False):
+        """Enemy orbs: straight down, or aimed at the player, fanned by `spread` degrees."""
         if self.dead_timer is not None:
             return
         angle = 90.0                            # straight down (screen y points down)
@@ -279,7 +284,7 @@ class GameScene(Scene):
         speed = C.ENEMY_BULLET_SPEED * self.shot_speed
         for i in range(count):
             vel = pygame.Vector2(speed, 0).rotate(angle + (i - (count - 1) / 2) * spread)
-            self.shots.add(shot(pos, vel, C.ORB_DAMAGE))
+            self.shots.add(EnemyShot(pos, vel, C.ORB_DAMAGE))
         self.enemy_sound("enemy_shoot")
 
     def fire_ring(self, pos, count):

@@ -204,10 +204,10 @@ class Player(Entity):
 class Bullet(Entity):
     """The player's bolt: a fast streak that bursts into a small fireball where it lands."""
 
-    def __init__(self, x, y, angle=0):
+    def __init__(self, x, y, angle=0, image=None, speed=C.BULLET_SPEED):
         rad = math.radians(angle)
-        self.vel = pygame.Vector2(math.sin(rad), -math.cos(rad)) * C.BULLET_SPEED
-        super().__init__(rotated(IMG["shot"], -angle, step=1), (x, y))   # art points up
+        self.vel = pygame.Vector2(math.sin(rad), -math.cos(rad)) * speed
+        super().__init__(image or rotated(IMG["shot"], -angle, step=1), (x, y))   # bolt art points up
         # Spawn with the bolt's bottom at the plane's nose (pos is the centre).
         self.rect.midbottom = (round(x), round(y))
         self.pos.update(self.rect.center)
@@ -233,6 +233,22 @@ class Bullet(Entity):
         self.sync()
         if self.offscreen(10):
             self.kill()
+
+
+class FireBullet(Bullet):
+    """The spinning fireball that flies with the bolts: a little slower, so its swirl shows."""
+
+    def __init__(self, x, y):
+        # Each one starts at its own point in the swirl and spins at its own pace.
+        self.spin = Anim(IMG["fireball"], C.FIREBALL_SPIN_TIME * random.uniform(0.75, 1.3))
+        self.spin.index = random.randrange(len(self.spin.frames))
+        super().__init__(x, y, image=self.spin.frames[self.spin.index], speed=C.FIREBALL_SPEED)
+        self.damage = C.FIREBALL_DAMAGE
+
+    def update(self, dt):
+        if not self.exploding:
+            self.set_image(self.spin.update(dt))
+        super().update(dt)
 
 
 class Missile(Entity):
@@ -279,22 +295,6 @@ class EnemyShot(Entity):
         self.sync()
         if self.offscreen(20):
             self.kill()
-
-
-class Fireball(EnemyShot):
-    """A swirling fireball: the heavier enemies' shot. Same speed and damage as an orb."""
-
-    def __init__(self, pos, vel, damage):
-        # Each fireball starts at its own point in the swirl and spins at its own pace,
-        # so a spread of them doesn't turn in step.
-        self.anim = Anim(IMG["fireball"], C.FIREBALL_SPIN_TIME * random.uniform(0.75, 1.3))
-        self.anim.index = random.randrange(len(self.anim.frames))
-        self.anim.timer = random.uniform(0, self.anim.frame_time)
-        super().__init__(pos, vel, damage, self.anim.frames[self.anim.index])
-
-    def update(self, dt, particles=None, target=None):
-        self.set_image(self.anim.update(dt))
-        super().update(dt)
 
 
 class Rocket(EnemyShot):
@@ -407,7 +407,7 @@ class Ace(Enemy):
         self.fire_timer -= dt
         if self.fire_timer <= 0 and 0 < self.pos.x < C.WIDTH:
             self.fire_timer = C.ACE["fire_every"]
-            game.fire_orbs(self.pos + (0, 22), count=3, spread=15, aimed=True, shot=Fireball)
+            game.fire_orbs(self.pos + (0, 22), count=3, spread=15, aimed=True)
         self.sync()
         if t >= 1.0:
             self.leave()
@@ -471,7 +471,7 @@ class Gunship(Enemy):
                 game.fire_rocket(self.pos + (0, 55))
             if self.spread_timer <= 0:
                 self.spread_timer = g["spread_every"]
-                game.fire_orbs(self.pos + (0, 50), count=3, spread=24, shot=Fireball)
+                game.fire_orbs(self.pos + (0, 50), count=3, spread=24)
             if self.time >= g["hover_time"]:
                 self.state = "leave"
         else:
