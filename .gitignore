@@ -1,3 +1,13 @@
+# Python bytecode
 __pycache__/
 *.pyc
 *.pyo
+
+# OS junk
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Local save data (settings + high scores)
+save_data.json
+save_data.json.tmp

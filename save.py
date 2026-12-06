@@ -1,0 +1,92 @@
+"""Settings and high scores, saved as JSON in save_data.json next to the game."""
+import json
+import os
+
+from assets import BASE_DIR
+
+SAVE_PATH = os.path.join(BASE_DIR, "save_data.json")
+MAX_SCORES = 10
+
+DEFAULT_SETTINGS = {
+    "music_on": True,
+    "music_volume": 0.3,
+    "sfx_volume": 0.5,
+    "screen_shake": True,
+    "show_fps": False,
+    "fullscreen": False,
+    "difficulty": "normal",
+}
+
+
+def _clean_settings(raw):
+    """Keep only known keys whose values have the right type; clamp volumes."""
+    settings = dict(DEFAULT_SETTINGS)
+    if isinstance(raw, dict):
+        for key, default in DEFAULT_SETTINGS.items():
+            value = raw.get(key, default)
+            if isinstance(default, bool):
+                ok = isinstance(value, bool)
+            elif isinstance(default, float):
+                ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+            else:
+                ok = isinstance(value, type(default))
+            if ok:
+                settings[key] = value
+    for key in ("music_volume", "sfx_volume"):
+        settings[key] = round(min(1.0, max(0.0, float(settings[key]))), 2)
+    return settings
+
+
+def _clean_scores(raw):
+    scores = []
+    if isinstance(raw, list):
+        for entry in raw:
+            if not isinstance(entry, dict):
+                continue
+            name, score = entry.get("name"), entry.get("score")
+            if isinstance(name, str) and isinstance(score, int) and not isinstance(score, bool):
+                scores.append({
+                    "name": name[:3].upper() or "???",
+                    "score": max(0, score),
+                    "wave": entry.get("wave", 1) if isinstance(entry.get("wave"), int) else 1,
+                    "difficulty": entry.get("difficulty", "normal") if isinstance(entry.get("difficulty"), str) else "normal",
+                })
+    scores.sort(key=lambda e: e["score"], reverse=True)
+    return scores[:MAX_SCORES]
+
+
+def load():
+    """Return (settings, high_scores). A missing or corrupt file gives the defaults."""
+    try:
+        with open(SAVE_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    return _clean_settings(data.get("settings")), _clean_scores(data.get("high_scores"))
+
+
+def save(settings, scores):
+    """Write atomically (temp file + rename) so a crash can't corrupt the save."""
+    tmp = SAVE_PATH + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"settings": settings, "high_scores": scores}, f, indent=2)
+        os.replace(tmp, SAVE_PATH)
+    except OSError:
+        pass  # read-only folder: the game still works, it just can't remember
+
+
+def qualifies(scores, score):
+    """True if this score earns a place on the high-score table."""
+    return score > 0 and (len(scores) < MAX_SCORES or score > scores[-1]["score"])
+
+
+def insert(scores, name, score, wave, difficulty):
+    """Add an entry, keep the table sorted and trimmed; returns the entry's rank (0-based)."""
+    entry = {"name": name[:3].upper() or "???", "score": score, "wave": wave, "difficulty": difficulty}
+    scores.append(entry)
+    scores.sort(key=lambda e: e["score"], reverse=True)
+    del scores[MAX_SCORES:]
+    return scores.index(entry) if entry in scores else -1
