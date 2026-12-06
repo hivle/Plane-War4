@@ -2,6 +2,7 @@
 import json
 import os
 
+import config
 from assets import BASE_DIR
 
 SAVE_PATH = os.path.join(BASE_DIR, "save_data.json")
@@ -15,6 +16,7 @@ DEFAULT_SETTINGS = {
     "show_fps": False,
     "fullscreen": False,
     "difficulty": "normal",
+    "unlocked_stage": 1,        # highest stage you can start from (beat a boss to unlock the next)
 }
 
 
@@ -34,6 +36,9 @@ def _clean_settings(raw):
                 settings[key] = value
     for key in ("music_volume", "sfx_volume"):
         settings[key] = round(min(1.0, max(0.0, float(settings[key]))), 2)
+    if settings["difficulty"] not in config.DIFFICULTIES:
+        settings["difficulty"] = "normal"
+    settings["unlocked_stage"] = min(len(config.STAGES), max(1, settings["unlocked_stage"]))
     return settings
 
 

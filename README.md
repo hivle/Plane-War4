@@ -37,14 +37,25 @@ Firing is automatic. The game pauses by itself if the window loses focus.
 
 ## How the game plays
 
+- **Stages**: three stages, each with its own map, music and boss:
+
+  | Stage | Map | Boss |
+  | --- | --- | --- |
+  | 1 | Desert Canyon | **Dreadnought**: rocket volleys and ring bursts |
+  | 2 | Coastline | **Carrier**: launches drone squadrons |
+  | 3 | Night Front | **Warlord**: spiral bullet storms and homing rockets |
+
+  A stage is 4 waves and then its boss (the HUD shows e.g. STAGE 2-3). After
+  stage 3 the run loops back to stage 1 with tougher enemies. Beating a boss
+  unlocks its next stage on the SELECT STAGE screen, so you can start there.
 - **Waves**: each wave sends more enemies, more formations and more of them
-  shooting back. Every 5th wave is a boss.
+  shooting back.
 - **Enemies**:
   - *Fighters* dive at you; from wave 3 some fire an aimed shot as they pass.
   - The red *Ace* sweeps across firing spreads. Catch it: it always drops a POWER upgrade.
   - *Drones* weave in formations of five.
   - *Gunships* hover and fire rockets, then escape if you don't destroy them in time.
-  - The *Dreadnought* boss has three attack phases. It can't be hurt while it flies in or while it changes phase.
+  - Every boss has three attack phases. It can't be hurt while it flies in or while it changes phase.
 - **Score rings**: destroyed enemies burst into green rings. Each ring gives
   points, a little boost energy, and raises your score multiplier (up to X5.0).
   Rings fly to you when you're close, from twice as far while boosting. The

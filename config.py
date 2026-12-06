@@ -103,15 +103,38 @@ ACE = dict(hp=14, score=500, rings=3, width=56, cross_time=4.5, fire_every=1.4)
 DRONE = dict(hp=3, speed=160, score=60, rings=1, drop=0.03, width=32, sway=60, sway_speed=2.6)
 GUNSHIP = dict(hp=60, speed=90, score=1500, rings=6, width=58, hover_y=130, hover_time=10.0,
                rocket_every=2.2, spread_every=2.6)
-BOSS = dict(hp=800, growth=0.75, score=20000, width=110, y=150, break_time=1.5,
-            phase_rings=8, death_rings=20)
+# Shared by every boss: where it stops after flying in, the invulnerable pause
+# between phases, and the rings it drops.
+BOSS = dict(y=150, break_time=1.5, phase_rings=8, death_rings=20, score=20000)
+# One boss per stage. Art: the airship from enemy.png (tinted for stages 2 and 3)
+# until resources/sprites/boss.png, boss2.png or boss3.png exists.
+BOSSES = {
+    "dreadnought": dict(name="DREADNOUGHT", hp=800, width=110, art="boss", tint=None,
+                        about="ROCKET VOLLEYS AND RING BURSTS"),
+    "carrier": dict(name="CARRIER", hp=1200, width=130, art="boss2", tint=(0, 35, 95),
+                    about="LAUNCHES DRONE SQUADRONS"),
+    "warlord": dict(name="WARLORD", hp=1600, width=120, art="boss3", tint=(95, 0, 55),
+                    about="SPIRAL STORMS AND HOMING ROCKETS"),
+}
+
+# --- Stages ------------------------------------------------------------------------
+# Each stage is 4 waves and a boss (BOSS_EVERY waves). After the last stage the run
+# loops back to stage 1 with tougher enemies. Backgrounds and music fall back to
+# stage 1's (tinted for the background) until their files exist.
+STAGES = [
+    dict(name="DESERT CANYON", background="background.jpg", tint=None, music="game", boss="dreadnought"),
+    dict(name="COASTLINE", background="backgrounds/stage2", tint=(120, 175, 255), music="stage2", boss="carrier"),
+    dict(name="NIGHT FRONT", background="backgrounds/stage3", tint=(85, 85, 150), music="stage3", boss="warlord"),
+]
+LOOP_HP = 0.25               # each loop through all stages adds 25% enemy hp...
+LOOP_SHOT_SPEED = 0.1        # ...and 10% enemy shot speed
 ENEMY_BULLET_SPEED = 230
 ROCKET_SPEED = 280
 ORB_DAMAGE = 10
 ROCKET_DAMAGE = 15
 
 # --- Waves & difficulty -------------------------------------------------------------
-BOSS_EVERY = 5               # a boss arrives on waves 5, 10, 15...
+BOSS_EVERY = 5               # a boss arrives on waves 5, 10, 15... (so a stage is 5 waves)
 WAVE_BREAK = 2.5             # seconds of calm (with the WAVE banner) between waves
 DIFFICULTIES = {
     # enemy hp, enemy shot speed, damage taken, drop chance, score multiplier,

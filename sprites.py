@@ -27,11 +27,13 @@ def mask_of(surface, threshold=127):
     return m
 
 
-def flash_of(image):
-    """White silhouette of an image, shown for a moment when an enemy is hit."""
-    out = _flashes.get(image)
+def flash_of(image, boss=False):
+    """Hit flash: a white silhouette for small enemies; bosses (hit constantly) just
+    brighten, so they stay recognisable under heavy fire."""
+    key = (image, boss)
+    out = _flashes.get(key)
     if out is None:
-        out = _flashes[image] = assets.tint(image, C.WHITE)
+        out = _flashes[key] = assets.add_color(image, (90, 90, 90)) if boss else assets.tint(image, C.WHITE)
     return out
 
 
@@ -258,7 +260,7 @@ class EnemyShot(Entity):
         self.vel = pygame.Vector2(vel)
         self.damage = damage
 
-    def update(self, dt, particles=None):
+    def update(self, dt, particles=None, target=None):
         self.pos += self.vel * dt
         self.sync()
         if self.offscreen(20):
@@ -266,12 +268,21 @@ class EnemyShot(Entity):
 
 
 class Rocket(EnemyShot):
-    """Enemy missile: slower and harder-hitting than an orb, leaves a smoke trail."""
+    """Enemy missile: slower and harder-hitting than an orb, leaves a smoke trail.
+    With `homing` > 0 it steers toward the player for that many seconds."""
 
-    def __init__(self, pos, vel, damage):
+    def __init__(self, pos, vel, damage, homing=0.0):
         super().__init__(pos, vel, damage, heading_image(IMG["rocket"], pygame.Vector2(vel)))
+        self.homing = homing
 
-    def update(self, dt, particles=None):
+    def update(self, dt, particles=None, target=None):
+        if self.homing > 0 and target is not None:
+            self.homing -= dt
+            want = (target.pos - self.pos).as_polar()[1]
+            turn = (want - self.vel.as_polar()[1] + 180) % 360 - 180
+            limit = 90 * dt                                   # degrees per second
+            self.vel.rotate_ip(max(-limit, min(limit, turn)))
+            self.set_image(heading_image(IMG["rocket"], self.vel))
         super().update(dt)
         if particles is not None:
             particles.trail(self.pos - self.vel.normalize() * 12)
@@ -446,24 +457,26 @@ class Gunship(Enemy):
 
 
 class Boss(Enemy):
-    """The Dreadnought: a giant airship with three attack phases. It can't be hurt
-    while flying in, or during the short break when it changes phase."""
+    """What every stage boss shares: it flies in (can't be hurt yet), has three phases
+    separated by short invulnerable breaks, drops a ring for every 2% of health lost
+    (in game.py) and smokes when badly damaged. Subclasses add move() and attack()."""
+    key = "dreadnought"
     score = C.BOSS["score"]
     rings = C.BOSS["death_rings"]
     size = "boss"
 
     def __init__(self, hp):
-        super().__init__(IMG["boss"][0], (C.WIDTH / 2, -140), hp)
-        self.anim = Anim(IMG["boss"], 0.09)
+        frames = IMG["boss_" + self.key]
+        super().__init__(frames[0], (C.WIDTH / 2, -frames[0].get_height() / 2 - 10), hp)
+        self.name = C.BOSSES[self.key]["name"]
+        self.anim = Anim(frames, 0.09)
         self.entering = True
         self.angle = 0.0          # sweep position; integrated so speed changes don't jump
         self.break_timer = 0.0
         self.last_phase = 1
         self.ring_damage = 0.0    # damage dealt since the last HP ring dropped
         self.smoke_timer = 0.0
-        self.timers = {"rockets": 2.0, "spread": 1.2, "ring": 3.0, "stream": 2.5}
-        self.stream_left = 0.0
-        self.stream_timer = 0.0
+        self.timers = {}
 
     @property
     def invulnerable(self):
@@ -473,6 +486,15 @@ class Boss(Enemy):
     def phase(self):
         frac = self.hp / self.max_hp
         return 1 if frac > 0.6 else 2 if frac > 0.3 else 3
+
+    @property
+    def muzzle(self):
+        return self.pos + (0, self.rect.height / 2 - 10)
+
+    @property
+    def sweep(self):
+        """How far it can move left/right of centre without leaving the screen."""
+        return C.WIDTH / 2 - self.rect.width / 2 - 15
 
     def update(self, dt, game):
         self.tick_flash(dt)
@@ -496,26 +518,43 @@ class Boss(Enemy):
         if self.break_timer > 0:
             self.break_timer -= dt          # holds still and doesn't attack
             return
-
-        self.angle += (0.6, 0.85, 1.15)[self.phase - 1] * dt
-        self.pos.x = C.WIDTH / 2 + (C.WIDTH / 2 - 70) * math.sin(self.angle)
+        self.move(dt)
         self.sync()
+        for key in self.timers:
+            self.timers[key] -= dt
+        self.attack(dt, game)
 
-        t = self.timers
-        for key in t:
-            t[key] -= dt
-        muzzle = self.pos + (0, self.rect.height / 2 - 10)
+    def move(self, dt):
+        self.angle += (0.6, 0.85, 1.15)[self.phase - 1] * dt
+        self.pos.x = C.WIDTH / 2 + self.sweep * math.sin(self.angle)
+
+    def attack(self, dt, game):
+        pass
+
+
+class Dreadnought(Boss):
+    """Stage 1: rocket volleys and fanned shots, then ring bursts, then aimed streams."""
+    key = "dreadnought"
+
+    def __init__(self, hp):
+        super().__init__(hp)
+        self.timers = {"rockets": 2.0, "spread": 1.2, "ring": 3.0, "stream": 2.5}
+        self.stream_left = 0.0
+        self.stream_timer = 0.0
+
+    def attack(self, dt, game):
+        t, p = self.timers, self.phase
         if t["rockets"] <= 0:
-            t["rockets"] = (2.4, 2.0, 1.6)[self.phase - 1]
+            t["rockets"] = (2.4, 2.0, 1.6)[p - 1]
             for dx in (-36, 0, 36):
                 game.fire_rocket(self.pos + (dx, self.rect.height / 2 - 30))
         if t["spread"] <= 0:
-            t["spread"] = (1.8, 1.5, 1.3)[self.phase - 1]
-            game.fire_orbs(muzzle, count=5, spread=16)
-        if self.phase >= 2 and t["ring"] <= 0:
-            t["ring"] = 3.2 if self.phase == 2 else 2.4
+            t["spread"] = (1.8, 1.5, 1.3)[p - 1]
+            game.fire_orbs(self.muzzle, count=5, spread=16)
+        if p >= 2 and t["ring"] <= 0:
+            t["ring"] = 3.2 if p == 2 else 2.4
             game.fire_ring(self.pos, 14)
-        if self.phase == 3:
+        if p == 3:
             if t["stream"] <= 0 and self.stream_left <= 0:
                 t["stream"] = 3.0
                 self.stream_left = 1.2
@@ -524,7 +563,78 @@ class Boss(Enemy):
                 self.stream_timer -= dt
                 if self.stream_timer <= 0:
                     self.stream_timer = 0.12
-                    game.fire_orbs(muzzle, aimed=True)
+                    game.fire_orbs(self.muzzle, aimed=True)
+
+
+class Carrier(Boss):
+    """Stage 2: launches squadrons of drones from its deck between rocket pairs and
+    aimed fans; adds ring bursts when it's nearly beaten."""
+    key = "carrier"
+
+    def __init__(self, hp):
+        super().__init__(hp)
+        self.timers = {"launch": 2.0, "rockets": 3.0, "fan": 1.5, "ring": 3.0}
+
+    def move(self, dt):
+        self.angle += (0.45, 0.6, 0.8)[self.phase - 1] * dt
+        self.pos.x = C.WIDTH / 2 + self.sweep * math.sin(self.angle)
+        self.pos.y = C.BOSS["y"] + 12 * math.sin(self.angle * 2)
+
+    def attack(self, dt, game):
+        t, p = self.timers, self.phase
+        if t["launch"] <= 0:
+            t["launch"] = (5.0, 4.2, 3.4)[p - 1]
+            game.launch_drones(self, 2 + p)
+        if t["rockets"] <= 0:
+            t["rockets"] = (3.0, 2.6, 2.2)[p - 1]
+            for side in (-1, 1):
+                game.fire_rocket(self.pos + (side * self.rect.width * 0.35, self.rect.height * 0.3))
+        if t["fan"] <= 0:
+            t["fan"] = (2.2, 1.8, 1.5)[p - 1]
+            game.fire_orbs(self.muzzle, count=3 if p == 1 else 5, spread=14, aimed=True)
+        if p == 3 and t["ring"] <= 0:
+            t["ring"] = 2.8
+            game.fire_ring(self.pos, 16)
+
+
+class Warlord(Boss):
+    """Stage 3: sweeping spiral bullet storms in bursts, aimed fans, and homing rockets
+    from phase 2. Flies a figure of eight."""
+    key = "warlord"
+
+    def __init__(self, hp):
+        super().__init__(hp)
+        self.timers = {"fan": 1.6, "rockets": 3.0}
+        self.spiral_angle = 0.0
+        self.spiral_left = 2.5       # seconds left in this spiral burst (negative = resting)
+        self.spiral_timer = 0.0
+
+    def move(self, dt):
+        self.angle += (0.55, 0.7, 0.85)[self.phase - 1] * dt
+        self.pos.x = C.WIDTH / 2 + self.sweep * math.sin(self.angle)
+        self.pos.y = C.BOSS["y"] + 30 * math.sin(self.angle * 2)
+
+    def attack(self, dt, game):
+        t, p = self.timers, self.phase
+        self.spiral_left -= dt
+        if self.spiral_left < -1.5:                      # 2.5 s storm, 1.5 s rest
+            self.spiral_left = 2.5
+        if self.spiral_left > 0:
+            self.spiral_angle += (110, -140, 170)[p - 1] * dt   # phase 2 spins the other way
+            self.spiral_timer -= dt
+            if self.spiral_timer <= 0:
+                self.spiral_timer = 0.14
+                game.fire_spiral(self.pos + (0, 10), self.spiral_angle, p + 1)
+        if t["fan"] <= 0:
+            t["fan"] = (2.0, 1.7, 1.4)[p - 1]
+            game.fire_orbs(self.muzzle, count=5, spread=12, aimed=True)
+        if p >= 2 and t["rockets"] <= 0:
+            t["rockets"] = 3.0 if p == 2 else 2.4
+            for dx in (-30, 30):
+                game.fire_rocket(self.pos + (dx, self.rect.height / 2 - 20), homing=1.5)
+
+
+BOSS_TYPES = {"dreadnought": Dreadnought, "carrier": Carrier, "warlord": Warlord}
 
 
 # -------------------------------------------------------------- score rings ---

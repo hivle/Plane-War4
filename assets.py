@@ -80,6 +80,24 @@ def add_color(img, color):
     return out
 
 
+def multiply(img, color):
+    """Copy of img with every pixel multiplied by a colour (darker / colour-shifted maps)."""
+    out = img.copy()
+    out.fill(color, special_flags=pygame.BLEND_RGB_MULT)
+    return out
+
+
+def cover(img, size):
+    """Scale to fill a (w, h) area keeping the aspect ratio; a taller image keeps its
+    extra height (handy for long scrolling strips), a wider one is cropped centrally."""
+    w, h = img.get_size()
+    k = max(size[0] / w, size[1] / h)
+    out = scale(img, (max(size[0], round(w * k)), max(size[1], round(h * k))))
+    if out.get_width() > size[0]:
+        out = out.subsurface(((out.get_width() - size[0]) // 2, 0, size[0], out.get_height())).copy()
+    return out
+
+
 # ------------------------------------------------------------------- fonts ---
 # ka1.ttf is built on a pixel grid. Rendered without antialiasing it is only
 # crisp at certain sizes; others (12-14, 24-26, 34-36, ...) show grid lines.
@@ -225,9 +243,24 @@ def load_all():
     MISSING.clear()
     W, H = C.WIDTH, C.HEIGHT
 
-    # Backgrounds are opaque photos: convert() (no alpha) blits fastest.
-    bg = _image_or_placeholder("background.jpg", lambda: placeholder_box((W, H), (150, 110, 70), "BACKGROUND"), False)
-    IMG["background"] = _mirrored_strip(scale(bg, (W, H)))
+    # Backgrounds are opaque pictures: convert() (no alpha) blits fastest.
+    # Each stage scrolls its own map. Until resources/backgrounds/stageN.png (or .jpg)
+    # exists, a stage uses a colour-shifted copy of the desert.
+    desert = _image_or_placeholder("background.jpg",
+                                   lambda: placeholder_box((W, H), (150, 110, 70), "BACKGROUND"), False)
+    IMG["backgrounds"] = []
+    for stage in C.STAGES:
+        img = desert
+        if stage["tint"] is not None:
+            img = None
+            for ext in (".png", ".jpg"):
+                img = load_image(res(*(stage["background"] + ext).split("/")), alpha=False)
+                if img is not None:
+                    break
+            if img is None:
+                MISSING.append(stage["background"] + ".png")
+                img = multiply(desert, stage["tint"])
+        IMG["backgrounds"].append(_mirrored_strip(cover(img, (W, H))))
     IMG["menu_bg"] = scale(_image_or_placeholder(
         "menupicture.jpg", lambda: placeholder_box((W, H), (40, 60, 110), "MENU PICTURE"), False), (W, H))
 
@@ -254,12 +287,18 @@ def load_all():
                     for r in POD_RECTS]
     airship = [pygame.transform.rotate(_sheet_part(sheet, r, "GUNSHIP"), 90) for r in AIRSHIP_RECTS]
     IMG["gunship"] = [fit_width(f, C.GUNSHIP["width"]) for f in airship]
-    boss_art = load_image(res("sprites", "boss.png"))
-    if boss_art is None:
-        MISSING.append("sprites/boss.png")       # until then the boss is a giant airship
-        IMG["boss"] = [fit_width(f, C.BOSS["width"]) for f in airship]
-    else:
-        IMG["boss"] = [fit_width(boss_art, C.BOSS["width"])]
+    # One boss per stage: its own art if resources/sprites/<art>.png exists, otherwise a
+    # giant (tinted) airship.
+    for key, boss in C.BOSSES.items():
+        art = load_image(res("sprites", boss["art"] + ".png"))
+        if art is None:
+            MISSING.append(f"sprites/{boss['art']}.png")
+            frames = [fit_width(f, boss["width"]) for f in airship]
+            if boss["tint"]:
+                frames = [add_color(f, boss["tint"]) for f in frames]
+        else:
+            frames = [fit_width(art, boss["width"])]
+        IMG["boss_" + key] = frames
     IMG["rocket"] = scale(_sheet_part(sheet, ROCKET_RECT, "R"), (27, 12))   # nose points right
     IMG["missile"] = add_color(IMG["rocket"], (0, 70, 130))     # your homing missiles: blue
     # Green score ring, spinning like a coin (the frames squeeze it sideways).
@@ -433,8 +472,10 @@ def play(name):
 # ------------------------------------------------------------------- music ---
 # Optional extra tracks fall back to the main theme when their file is missing.
 MUSIC = {
-    "game": ("Street Fighter - Guile Stage.mp3",),
+    "game": ("Street Fighter - Guile Stage.mp3",),      # stage 1, and the fallback for all
     "menu": ("menu.ogg", "menu.mp3"),
+    "stage2": ("stage2.ogg", "stage2.mp3"),
+    "stage3": ("stage3.ogg", "stage3.mp3"),
     "boss": ("boss.ogg", "boss.mp3"),
 }
 _current_track = None

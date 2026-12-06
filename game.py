@@ -9,7 +9,7 @@ import ui
 from assets import IMG
 from scenes import Scene, PauseMenu, GameOver
 from sprites import (Player, Bullet, Missile, EnemyShot, Rocket, Fighter, Ace, Drone, Gunship, Boss,
-                     Ring, PowerUp, POWERUPS, Effect, Particles, touching, touching_core, flash_of)
+                     BOSS_TYPES, Ring, PowerUp, POWERUPS, Effect, Particles, touching, touching_core, flash_of)
 
 SCREEN = pygame.Rect(0, 0, C.WIDTH, C.HEIGHT)
 
@@ -43,10 +43,11 @@ def _ring_pickup(player, ring):
 
 
 class GameScene(Scene):
-    def __init__(self, app, difficulty):
+    def __init__(self, app, difficulty, start_stage=0):
         super().__init__(app)
         self.difficulty = difficulty if difficulty in C.DIFFICULTIES else "normal"
         self.mods = C.DIFFICULTIES[self.difficulty]
+        self.start_stage = start_stage
         self.player = Player(self.mods["bombs"], self.mods["invuln"])
         self.bullets = pygame.sprite.Group()
         self.missiles = pygame.sprite.Group()
@@ -69,7 +70,12 @@ class GameScene(Scene):
         self.hitstop = self.shake = self.flash = self.hurt_flash = self.muzzle = 0.0
         self.shockwave = None                     # [centre, radius, enemies already hit]
         self.bg_y = 0.0
-        self.wave = 0
+        self.bg_index = start_stage               # which stage's map is scrolling
+        self.fade = 0.0                           # black overlay while changing stage (0-1)
+        self.enemy_sound_timer = 0.0
+        # Starting on a later stage: begin at its first wave with the gun you'd have by then.
+        self.wave = start_stage * C.BOSS_EVERY
+        self.player.weapon = C.EXPECTED_LEVEL.get(self.wave + 1, C.MAX_WEAPON_LEVEL)
         self.plan = []                            # [(seconds into the wave, enemy kind)]
         self.wave_time = self.break_timer = 0.0
         self.since_drop = 0.0                     # for the pity timer
@@ -86,11 +92,12 @@ class GameScene(Scene):
         self.white.fill(C.WHITE)
         self.red = pygame.Surface((C.WIDTH, C.HEIGHT))
         self.red.fill(C.RED)
+        self.black = pygame.Surface((C.WIDTH, C.HEIGHT))     # stage-change fade
         self.next_wave()
 
     # ---------------------------------------------------------- scene hooks ---
     def enter(self):
-        self.app.play_music("game")
+        self.app.play_music("boss" if self.boss else C.STAGES[self.stage]["music"])
 
     def focus_lost(self):
         self.pause()
@@ -110,6 +117,28 @@ class GameScene(Scene):
     def accuracy(self):
         return round(100 * self.shots_hit / max(1, self.shots_fired))
 
+    @property
+    def stage(self):
+        """Index into C.STAGES for the current wave (stages repeat after the last one)."""
+        return (max(1, self.wave) - 1) // C.BOSS_EVERY % len(C.STAGES)
+
+    @property
+    def loop(self):
+        """How many times the run has already gone through every stage."""
+        return (max(1, self.wave) - 1) // (C.BOSS_EVERY * len(C.STAGES))
+
+    @property
+    def stage_label(self):
+        return f"STAGE {self.stage + 1}-{(max(1, self.wave) - 1) % C.BOSS_EVERY + 1}"
+
+    @property
+    def enemy_hp(self):
+        return self.mods["hp"] * (1 + C.LOOP_HP * self.loop)
+
+    @property
+    def shot_speed(self):
+        return self.mods["shot_speed"] * (1 + C.LOOP_SHOT_SPEED * self.loop)
+
     def points(self, base):
         """Score for something worth `base`, after the multiplier and difficulty."""
         return round(base * self.multiplier * self.mods["score"])
@@ -119,8 +148,17 @@ class GameScene(Scene):
         self.wave += 1
         self.wave_time = 0.0
         self.plan = self.build_wave(self.wave)
-        if self.wave % C.BOSS_EVERY == 0:
-            self.banner = ("WARNING", "DREADNOUGHT APPROACHING", C.RED, 3.0)
+        stage = C.STAGES[self.stage]
+        if (self.wave - 1) % C.BOSS_EVERY == 0:          # first wave of a stage: new map
+            if self.bg_index != self.stage:
+                self.bg_index = self.stage
+                self.bg_y %= IMG["backgrounds"][self.bg_index].get_height()
+            loop = f" - LOOP {self.loop + 1}" if self.loop else ""
+            self.banner = (f"STAGE {self.stage + 1}", stage["name"] + loop, C.HIGHLIGHT, 3.0)
+            self.app.play_music(stage["music"])
+            assets.play("wave")
+        elif self.wave % C.BOSS_EVERY == 0:
+            self.banner = ("WARNING", C.BOSSES[stage["boss"]]["name"] + " APPROACHING", C.RED, 3.0)
             assets.play("boss_warning")
             self.app.play_music("boss")
         else:
@@ -129,9 +167,11 @@ class GameScene(Scene):
 
     def build_wave(self, n):
         """The enemies of wave n and when they appear. Pressure grows through numbers,
-        formations and how many enemies shoot - small enemies never get tougher."""
+        formations and how many enemies shoot - small enemies never get tougher.
+        Each stage leans on a different enemy: drones on the coast, gunships at night."""
         if n % C.BOSS_EVERY == 0:
             return [(2.5, "boss")]
+        stage = (n - 1) // C.BOSS_EVERY % len(C.STAGES)
         plan = []
         t = 1.0
         gap = max(0.45, 1.15 - 0.06 * n)
@@ -139,15 +179,16 @@ class GameScene(Scene):
             plan.append((t, "fighter"))
             t += gap * random.uniform(0.7, 1.3)
         if n >= 2:
-            plan += [(random.uniform(2.0, t), "drones") for _ in range((n + 1) // 2)]
+            plan += [(random.uniform(2.0, t), "drones") for _ in range((n + 1) // 2 + (stage == 1))]
         if n >= 3:
-            plan += [(random.uniform(3.0, max(3.5, t * 0.8)), "gunship") for _ in range(1 + (n - 3) // 4)]
+            plan += [(random.uniform(3.0, max(3.5, t * 0.8)), "gunship")
+                     for _ in range(1 + (n - 3) // 4 + (stage == 2))]
         if n >= 4:
-            plan += [(random.uniform(2.0, max(2.5, t * 0.7)), "ace") for _ in range(1 + n // 9)]
+            plan += [(random.uniform(2.0, max(2.5, t * 0.7)), "ace") for _ in range(1 + n // 9 + (stage == 1))]
         return sorted(plan)
 
     def spawn(self, kind):
-        hp = self.mods["hp"]
+        hp = self.enemy_hp
         if kind == "fighter":
             shoots = self.wave >= 3 and random.random() < min(0.7, 0.15 * (self.wave - 2))
             self.enemies.add(Fighter(random.uniform(40, C.WIDTH - 40), round(C.FIGHTER["hp"] * hp), shoots))
@@ -164,16 +205,26 @@ class GameScene(Scene):
             growth = min(1.5, 1 + 0.05 * (self.wave - 3))
             self.enemies.add(Gunship(random.uniform(80, C.WIDTH - 80), round(C.GUNSHIP["hp"] * hp * growth)))
         elif kind == "boss":
-            level = self.wave // C.BOSS_EVERY
-            self.boss = Boss(round(C.BOSS["hp"] * hp * (1 + C.BOSS["growth"] * (level - 1))))
+            key = C.STAGES[self.stage]["boss"]
+            self.boss = BOSS_TYPES[key](round(C.BOSSES[key]["hp"] * hp))
             self.boss_ghost = self.boss.max_hp
             self.enemies.add(self.boss)
+
+    def launch_drones(self, carrier, count):
+        """The Carrier boss sends out a squadron from its deck."""
+        hp = max(1, round(C.DRONE["hp"] * self.enemy_hp))
+        deck = carrier.pos + (0, carrier.rect.height / 2 - 10)
+        for i in range(count):
+            x = max(40, min(C.WIDTH - 40, deck.x + (i - (count - 1) / 2) * 30))
+            self.enemies.add(Drone(x, deck.y + i * 8, hp, i * 0.6))
 
     def run_director(self, dt):
         if self.dead_timer is not None:
             return
         if self.break_timer > 0:
             self.break_timer -= dt
+            if self.wave % C.BOSS_EVERY == 0 and self.break_timer < 0.6:
+                self.fade = 1 - max(0.0, self.break_timer) / 0.6    # fade out before the next stage
             if self.break_timer <= 0:
                 self.next_wave()
             return
@@ -209,6 +260,12 @@ class GameScene(Scene):
                     self.missiles.add(Missile(p.pos + (side * 14, 0), side))
                 assets.play("rocket")
 
+    def enemy_sound(self, name):
+        """Enemy fire sounds at most ~16 times a second, however many guns are firing."""
+        if self.enemy_sound_timer <= 0:
+            self.enemy_sound_timer = 0.06
+            assets.play(name)
+
     def fire_orbs(self, pos, count=1, spread=0, aimed=False):
         """Enemy orbs: straight down, or aimed at the player, fanned by `spread` degrees."""
         if self.dead_timer is not None:
@@ -218,30 +275,39 @@ class GameScene(Scene):
             to_player = self.player.pos - pos
             if to_player.length_squared() > 0:
                 angle = to_player.as_polar()[1]
-        speed = C.ENEMY_BULLET_SPEED * self.mods["shot_speed"]
+        speed = C.ENEMY_BULLET_SPEED * self.shot_speed
         for i in range(count):
             vel = pygame.Vector2(speed, 0).rotate(angle + (i - (count - 1) / 2) * spread)
             self.shots.add(EnemyShot(pos, vel, C.ORB_DAMAGE))
-        assets.play("enemy_shoot")
+        self.enemy_sound("enemy_shoot")
 
     def fire_ring(self, pos, count):
         if self.dead_timer is not None:
             return
-        speed = C.ENEMY_BULLET_SPEED * 0.8 * self.mods["shot_speed"]
+        speed = C.ENEMY_BULLET_SPEED * 0.8 * self.shot_speed
         start = random.uniform(0, 360)
         for i in range(count):
             self.shots.add(EnemyShot(pos, pygame.Vector2(speed, 0).rotate(start + i * 360 / count), C.ORB_DAMAGE))
-        assets.play("enemy_shoot")
+        self.enemy_sound("enemy_shoot")
 
-    def fire_rocket(self, pos):
+    def fire_spiral(self, pos, angle, arms):
+        """One step of a spiral: `arms` orbs evenly spaced, starting at `angle`."""
+        if self.dead_timer is not None:
+            return
+        speed = C.ENEMY_BULLET_SPEED * 0.75 * self.shot_speed
+        for i in range(arms):
+            self.shots.add(EnemyShot(pos, pygame.Vector2(speed, 0).rotate(angle + i * 360 / arms), C.ORB_DAMAGE))
+        self.enemy_sound("enemy_shoot")
+
+    def fire_rocket(self, pos, homing=0.0):
         if self.dead_timer is not None:
             return
         direction = self.player.pos - pos
         if direction.length_squared() == 0:
             direction = pygame.Vector2(0, 1)
-        vel = direction.normalize() * C.ROCKET_SPEED * self.mods["shot_speed"]
-        self.shots.add(Rocket(pos, vel, C.ROCKET_DAMAGE))
-        assets.play("rocket")
+        vel = direction.normalize() * C.ROCKET_SPEED * self.shot_speed
+        self.shots.add(Rocket(pos, vel, C.ROCKET_DAMAGE, homing))
+        self.enemy_sound("rocket")
 
     # ---------------------------------------------------------------- bomb ---
     def bomb(self):
@@ -387,7 +453,11 @@ class GameScene(Scene):
             self.cancel_shots(into_rings=True)
             self.boss = None
             assets.play("explode_big")
-            self.app.play_music("game")
+            self.app.play_music(C.STAGES[self.stage]["music"])
+            # Beating a stage's boss unlocks the next stage on the stage-select screen.
+            settings = self.app.settings
+            settings["unlocked_stage"] = max(settings["unlocked_stage"], min(len(C.STAGES), self.stage + 2))
+            self.app.save()
         self.particles.burst(pos, C.ORANGE, 16 if enemy.size == "small" else 40, 220, 0.5)
 
         points = self.points(enemy.score)
@@ -551,7 +621,7 @@ class GameScene(Scene):
         self.bullets.update(dt)
         self.missiles.update(dt, self.enemies, self.particles)
         self.enemies.update(dt, self)
-        self.shots.update(dt, self.particles)
+        self.shots.update(dt, self.particles, target)
         self.rings.update(dt, target)
         self.powerups.update(dt, target)
         self.effects.update(dt)
@@ -566,12 +636,15 @@ class GameScene(Scene):
             self.multiplier = max(1.0, self.multiplier - C.MULT_DECAY * dt)
         self.ring_step_timer -= dt
         self.hit_sound_timer -= dt
+        self.enemy_sound_timer -= dt
         self.bomb_lockout -= dt
+        if not (self.break_timer > 0 and self.wave % C.BOSS_EVERY == 0):
+            self.fade = max(0.0, self.fade - 1.5 * dt)          # fade the new stage in
         self.shake = max(0.0, self.shake - 40 * dt)
         self.flash = max(0.0, self.flash - dt)
         self.hurt_flash = max(0.0, self.hurt_flash - dt)
         self.muzzle = max(0.0, self.muzzle - dt)
-        self.bg_y = (self.bg_y + C.SCROLL_SPEED * dt) % IMG["background"].get_height()
+        self.bg_y = (self.bg_y + C.SCROLL_SPEED * dt) % IMG["backgrounds"][self.bg_index].get_height()
         if self.boss:
             self.boss_ghost = max(self.boss.hp, self.boss_ghost - self.boss.max_hp * 0.35 * dt)
         if self.banner:
@@ -591,7 +664,7 @@ class GameScene(Scene):
         s = round(self.shake) if active and self.app.settings["screen_shake"] else 0
         ox, oy = (random.randint(-s, s), random.randint(-s, s)) if s else (0, 0)
 
-        strip = IMG["background"]
+        strip = IMG["backgrounds"][self.bg_index]
         h = strip.get_height()
         y = round(self.bg_y)
         surface.blit(strip, (ox, y - h + oy))
@@ -601,7 +674,7 @@ class GameScene(Scene):
             for sprite in group:
                 surface.blit(sprite.image, sprite.rect.move(ox, oy))
         for enemy in self.enemies:
-            image = flash_of(enemy.image) if enemy.flash > 0 else enemy.image
+            image = flash_of(enemy.image, enemy.size == "boss") if enemy.flash > 0 else enemy.image
             surface.blit(image, enemy.rect.move(ox, oy))
         for group in (self.bullets, self.missiles, self.shots):
             for sprite in group:
@@ -627,6 +700,9 @@ class GameScene(Scene):
         self.particles.draw(surface, (ox, oy))
         for image, x, y, _ in self.popups:
             surface.blit(image, image.get_rect(center=(round(x), round(y))))
+        if self.fade > 0:                         # stage change: fade through black
+            self.black.set_alpha(int(255 * min(1.0, self.fade)))
+            surface.blit(self.black, (0, 0))
 
         self.draw_hud(surface)
         if not active:
@@ -656,14 +732,14 @@ class GameScene(Scene):
         rect = ui.draw_text(surface, label, C.TEXT_SMALL, color, (10, 32), "topleft")
         if m > 1:
             ui.bar(surface, pygame.Rect(rect.right + 8, 38, 40, 5), self.mult_hold / C.MULT_HOLD, C.GREEN)
-        ui.draw_text(surface, f"WAVE {self.wave}", C.TEXT_SMALL, C.WHITE, (C.WIDTH - 10, 10), "topright")
+        ui.draw_text(surface, self.stage_label, C.TEXT_SMALL, C.WHITE, (C.WIDTH - 10, 10), "topright")
         best = max(self.score, self.app.scores[0]["score"] if self.app.scores else 0)
         ui.draw_text(surface, f"HI {best}", C.TEXT_TINY, C.GREY, (C.WIDTH - 10, 32), "topright")
 
         boss = self.boss
         if boss and boss.alive():
             armoured = boss.invulnerable
-            ui.draw_text(surface, "DREADNOUGHT", C.TEXT_TINY, C.GREY if armoured else C.RED, (C.WIDTH // 2, 58))
+            ui.draw_text(surface, boss.name, C.TEXT_TINY, C.GREY if armoured else C.RED, (C.WIDTH // 2, 58))
             bar = pygame.Rect(75, 68, 300, 8)
             pygame.draw.rect(surface, (40, 40, 55), bar)
             pygame.draw.rect(surface, C.WHITE, (bar.x, bar.y, round(bar.w * self.boss_ghost / boss.max_hp), bar.h))

@@ -183,9 +183,58 @@ class DifficultyMenu(MenuScene):
             self.menu.index = names.index(app.settings["difficulty"])
 
     def start(self, difficulty):
-        from game import GameScene      # imported here to avoid a circular import
         self.app.settings["difficulty"] = difficulty
-        self.app.reset(GameScene(self.app, difficulty))
+        if self.app.settings["unlocked_stage"] > 1:
+            self.app.push(StageSelect(self.app, difficulty))
+        else:
+            start_game(self.app, difficulty, 0)
+
+
+def start_game(app, difficulty, stage):
+    from game import GameScene      # imported here to avoid a circular import
+    app.reset(GameScene(app, difficulty, stage))
+
+
+class StageSelect(MenuScene):
+    """Pick a starting stage. Beating a stage's boss unlocks the next one."""
+    title = "SELECT STAGE"
+
+    def __init__(self, app, difficulty):
+        self.difficulty = difficulty
+        unlocked = app.settings["unlocked_stage"]
+        items = []
+        for i, stage in enumerate(C.STAGES):
+            boss = C.BOSSES[stage["boss"]]["name"]
+            if i < unlocked:
+                items.append(Button(f"STAGE {i + 1}", lambda i=i: start_game(app, difficulty, i),
+                                    f"{stage['name']} - BOSS {boss}"))
+            else:
+                beat = C.BOSSES[C.STAGES[i - 1]["boss"]]["name"]
+                items.append(Button(f"STAGE {i + 1} LOCKED", lambda: assets.play("menu_back"),
+                                    f"BEAT THE {beat} TO UNLOCK"))
+        items.append(Button("BACK", self.back, "CHOOSE ANOTHER DIFFICULTY"))
+        super().__init__(app, items, top=440, spacing=42)
+        self.unlocked = unlocked
+        # A landscape slice of each stage's map, made once.
+        self.previews = [assets.scale(strip.subsurface((0, 180, C.WIDTH, 255)), (300, 170))
+                         for strip in IMG["backgrounds"]]
+
+    def draw(self, surface):
+        self.draw_background(surface)
+        ui.draw_text(surface, self.title, C.TEXT_LARGE, C.WHITE, (C.WIDTH // 2, 110))
+        i = min(self.menu.index, len(C.STAGES) - 1)
+        frame = pygame.Rect(0, 0, 300, 170)
+        frame.center = (C.WIDTH // 2, 250)
+        surface.blit(self.previews[i], frame)
+        stage = C.STAGES[i]
+        if i >= self.unlocked:
+            ui.panel(surface, frame, 200, None)
+            ui.draw_text(surface, "LOCKED", C.TEXT_MEDIUM, C.GREY, frame.center)
+        pygame.draw.rect(surface, C.WHITE, frame, 2)
+        ui.draw_text(surface, stage["name"], C.TEXT_SMALL, C.HIGHLIGHT, (C.WIDTH // 2, 358))
+        ui.draw_text(surface, "BOSS " + C.BOSSES[stage["boss"]]["name"], C.TEXT_TINY, C.GREY, (C.WIDTH // 2, 382))
+        self.menu.draw(surface)
+        self.draw_hint(surface)
 
 
 # ----------------------------------------------------------------- settings ---
@@ -292,8 +341,8 @@ class HighScores(MenuScene):
 # -------------------------------------------------------------- how to play ---
 
 class HowToPlay(MenuScene):
-    """Three pages: controls, power-ups and enemies. Left/Right turns pages."""
-    PAGES = ("CONTROLS", "POWER-UPS", "ENEMIES")
+    """Pages: controls, power-ups, enemies and bosses. Left/Right turns pages."""
+    PAGES = ("CONTROLS", "POWER-UPS", "ENEMIES", "BOSSES")
 
     def __init__(self, app, overlay=False):
         super().__init__(app, [Button("BACK", self.back)], top=C.HEIGHT - 70, overlay=overlay)
@@ -360,17 +409,32 @@ class HowToPlay(MenuScene):
             (IMG["ace"], "ACE", "FAST SPREAD SHOTS - DROPS POWER"),
             (IMG["drone"][0], "DRONE", "WEAVES IN FORMATIONS"),
             (IMG["gunship"][0], "GUNSHIP", "FIRES ROCKETS - ESCAPES IF IGNORED"),
-            (IMG["boss"][0], "DREADNOUGHT", "BOSS - THREE ATTACK PHASES"),
         ]
-        y = box.top + 46
+        y = box.top + 56
         for image, name, desc in rows:
-            icon = self.icons.get(name)
-            if icon is None:
-                icon = self.icons[name] = assets.fit_box(image, (50, 66))
-            surface.blit(icon, icon.get_rect(center=(box.left + 40, y)))
+            surface.blit(self._icon(name, image), self._icon(name, image).get_rect(center=(box.left + 40, y)))
             ui.draw_text(surface, name, C.TEXT_SMALL, C.HIGHLIGHT, (box.left + 80, y - 10), "midleft")
             ui.draw_text(surface, desc, C.TEXT_TINY, C.WHITE, (box.left + 80, y + 12), "midleft")
-            y += 78
+            y += 92
+
+    def _page_3(self, surface, box):
+        y = box.top + 70
+        for i, stage in enumerate(C.STAGES):
+            boss = C.BOSSES[stage["boss"]]
+            icon = self._icon(boss["name"], IMG["boss_" + stage["boss"]][0], (60, 100))
+            surface.blit(icon, icon.get_rect(center=(box.left + 46, y)))
+            ui.draw_text(surface, boss["name"], C.TEXT_SMALL, C.HIGHLIGHT, (box.left + 92, y - 18), "midleft")
+            ui.draw_text(surface, f"STAGE {i + 1} - {stage['name']}", C.TEXT_TINY, C.GREY,
+                         (box.left + 92, y + 4), "midleft")
+            ui.draw_text(surface, boss["about"], C.TEXT_TINY, C.WHITE, (box.left + 92, y + 22), "midleft")
+            y += 128
+
+    def _icon(self, name, image, box=(50, 66)):
+        """Scaled picture for a help page, made once."""
+        icon = self.icons.get(name)
+        if icon is None:
+            icon = self.icons[name] = assets.fit_box(image, box)
+        return icon
 
 
 # ------------------------------------------------------------------ credits ---
@@ -424,10 +488,8 @@ class PauseMenu(MenuScene):
             super().handle_event(event)
 
     def restart(self):
-        def go():
-            from game import GameScene
-            self.app.reset(GameScene(self.app, self.game.difficulty))
-        self.app.push(Confirm(self.app, "RESTART THIS RUN?", go))
+        g = self.game
+        self.app.push(Confirm(self.app, "RESTART THIS RUN?", lambda: start_game(self.app, g.difficulty, g.start_stage)))
 
     def to_menu(self):
         self.app.push(Confirm(self.app, "ABANDON THIS RUN?", lambda: self.app.reset(MainMenu(self.app))))
@@ -437,8 +499,10 @@ class PauseMenu(MenuScene):
 
     def draw(self, surface):
         super().draw(surface)
-        ui.draw_text(surface, f"SCORE {self.game.score}    WAVE {self.game.wave}", C.TEXT_SMALL, C.GREY,
-                     (C.WIDTH // 2, 195))
+        g = self.game
+        ui.draw_text(surface, f"{g.stage_label}  {C.STAGES[g.stage]['name']}", C.TEXT_TINY, C.GREY,
+                     (C.WIDTH // 2, 185))
+        ui.draw_text(surface, f"SCORE {g.score}", C.TEXT_SMALL, C.GREY, (C.WIDTH // 2, 205))
 
 
 # ---------------------------------------------------------------- game over ---
@@ -473,8 +537,7 @@ class GameOver(MenuScene):
         assets.play("game_over")
 
     def retry(self):
-        from game import GameScene
-        self.app.reset(GameScene(self.app, self.game.difficulty))
+        start_game(self.app, self.game.difficulty, self.game.start_stage)
 
     # -- initials --
     def _cycle(self, slot, step):
@@ -550,7 +613,7 @@ class GameOver(MenuScene):
         best = self.app.scores[0]["score"] if self.app.scores else 0
         ui.draw_text(surface, f"BEST {max(best, g.score)}", C.TEXT_SMALL, C.GREY, (C.WIDTH // 2, 198))
         minutes, seconds = divmod(int(g.time_alive), 60)
-        stats = (("WAVE", g.wave), ("KILLS", g.kills), ("RINGS", g.rings_collected),
+        stats = (("REACHED", f"{g.stage_label} WAVE {g.wave}"), ("KILLS", g.kills), ("RINGS", g.rings_collected),
                  ("BEST MULTIPLIER", f"X{g.best_multiplier:.1f}"), ("ACCURACY", f"{g.accuracy} PCT"),
                  ("TIME", f"{minutes}M {seconds}S"))
         y = 232
