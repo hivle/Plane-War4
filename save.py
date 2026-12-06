@@ -1,15 +1,23 @@
-"""Settings and high scores, saved as JSON in save_data.json next to the game.
+"""Settings and high scores, saved as JSON in save_data.json next to the game
+(the downloadable app keeps it in a .plane-war folder in your home folder).
 
 In a web browser files vanish when the tab closes, so there the same JSON is
 kept in the browser's localStorage instead.
 """
 import json
 import os
+import sys
 
 import config
 from assets import BASE_DIR
 
-SAVE_PATH = os.path.join(BASE_DIR, "save_data.json")
+if getattr(sys, "frozen", False):
+    # The downloadable app unpacks itself into a temporary folder each time it
+    # runs, so its save goes in the user's home folder instead.
+    SAVE_DIR = os.path.join(os.path.expanduser("~"), ".plane-war")
+else:
+    SAVE_DIR = BASE_DIR
+SAVE_PATH = os.path.join(SAVE_DIR, "save_data.json")
 STORAGE_KEY = "plane-war-save"
 MAX_SCORES = 10
 
@@ -103,6 +111,7 @@ def save(settings, scores):
         return
     tmp = SAVE_PATH + ".tmp"
     try:
+        os.makedirs(SAVE_DIR, exist_ok=True)
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump({"settings": settings, "high_scores": scores}, f, indent=2)
         os.replace(tmp, SAVE_PATH)

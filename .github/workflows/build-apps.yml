@@ -1,0 +1,72 @@
+# Builds a double-clickable Plane War app for Windows, macOS and Linux.
+# Runs on every push to main (download from the run's "Artifacts"), and on
+# version tags like v1.0 it also publishes them as a GitHub Release.
+name: Build apps
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:        # check a change builds before it's merged
+    branches: [main]
+  workflow_dispatch:   # "Run workflow" button on the Actions tab
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            file: PlaneWar-windows.zip
+          - os: macos-latest
+            file: PlaneWar-mac.zip
+          - os: ubuntu-22.04     # older Ubuntu = works on more Linux versions
+            file: PlaneWar-linux.tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install
+        run: python -m pip install pygame pyinstaller
+
+      - name: Build
+        run: pyinstaller plane_war.spec --noconfirm
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        run: Compress-Archive -Path dist/PlaneWar.exe -DestinationPath ${{ matrix.file }}
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent dist/PlaneWar.app ${{ matrix.file }}
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: tar -czf ${{ matrix.file }} -C dist PlaneWar   # tar keeps the "executable" flag
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.file }}
+          path: ${{ matrix.file }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            PlaneWar-windows.zip
+            PlaneWar-mac.zip
+            PlaneWar-linux.tar.gz

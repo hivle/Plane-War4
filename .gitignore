@@ -14,3 +14,7 @@ save_data.json.tmp
 
 # Web build output (python build_web.py)
 build_web/
+
+# App build output (pyinstaller plane_war.spec)
+build/
+dist/

@@ -19,6 +19,24 @@ To build the web version yourself: `pip install pygbag`, then
 and published automatically on every update to `main`
 (see `.github/workflows/web.yml`).
 
+## Download and play (no Python needed)
+
+Ready-made apps are built automatically for every update to `main`:
+
+1. Open the repo's **Actions** tab, click **Build apps**, then the latest run.
+2. Under **Artifacts**, download the one for your system:
+   - **Windows:** `PlaneWar-windows.zip` → unzip → double-click `PlaneWar.exe`.
+     Windows may say "Windows protected your PC" because the app isn't signed: click **More info → Run anyway**.
+   - **Mac:** `PlaneWar-mac.zip` → unzip → **right-click** `PlaneWar.app` → **Open** → **Open**
+     (only needed the first time; the app isn't signed by Apple).
+   - **Linux:** `PlaneWar-linux.tar.gz` → extract → double-click `PlaneWar` (or run `./PlaneWar`).
+
+Version tags (e.g. `v1.0`) also publish these files on the repo's **Releases** page.
+The app keeps its settings and high scores in a `.plane-war` folder in your home folder.
+
+To build the app yourself: `pip install pyinstaller pygame`, then
+`pyinstaller plane_war.spec --noconfirm`; it appears in `dist/`.
+
 ## Requirements
 
 - Python 3.8+
