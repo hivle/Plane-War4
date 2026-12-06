@@ -8,8 +8,10 @@ import config as C
 import ui
 from assets import IMG
 from scenes import Scene, PauseMenu, GameOver
-from sprites import (Player, Bullet, Missile, EnemyShot, Rocket, Fighter, Drone, Gunship, Boss,
-                     PowerUp, POWERUPS, random_powerup, Effect, Particles, touching, flash_of)
+from sprites import (Player, Bullet, Missile, EnemyShot, Rocket, Fighter, Ace, Drone, Gunship, Boss,
+                     Ring, PowerUp, POWERUPS, Effect, Particles, touching, touching_core, flash_of)
+
+SCREEN = pygame.Rect(0, 0, C.WIDTH, C.HEIGHT)
 
 
 class HudBox:
@@ -35,31 +37,45 @@ class HudBox:
             screen.blit(self.surface, self.rect)
 
 
+def _ring_pickup(player, ring):
+    """Rings are easy to grab: the plane's rectangle plus a margin."""
+    return player.rect.inflate(16, 16).colliderect(ring.rect)
+
+
 class GameScene(Scene):
     def __init__(self, app, difficulty):
         super().__init__(app)
         self.difficulty = difficulty if difficulty in C.DIFFICULTIES else "normal"
         self.mods = C.DIFFICULTIES[self.difficulty]
-        self.player = Player()
+        self.player = Player(self.mods["bombs"], self.mods["invuln"])
         self.bullets = pygame.sprite.Group()
         self.missiles = pygame.sprite.Group()
         self.enemies = pygame.sprite.Group()
         self.shots = pygame.sprite.Group()        # enemy orbs and rockets
+        self.rings = pygame.sprite.Group()
         self.powerups = pygame.sprite.Group()
         self.effects = pygame.sprite.Group()
         self.particles = Particles()
         self.popups = []                          # [text surface, x, y, seconds left]
 
-        self.score = self.kills = self.combo = self.best_combo = 0
+        self.score = self.kills = self.rings_collected = 0
         self.shots_fired = self.shots_hit = 0
-        self.combo_timer = self.time_alive = 0.0
-        self.fire_timer = self.missile_timer = self.hit_sound_timer = 0.0
-        self.shake = self.flash = self.bg_y = 0.0
+        self.multiplier = self.best_multiplier = 1.0
+        self.mult_hold = 0.0                      # seconds before the multiplier starts to fall
+        self.ring_step = 0                        # pitch of the next ring sound
+        self.ring_step_timer = 0.0
+        self.time_alive = 0.0
+        self.fire_timer = self.missile_timer = self.hit_sound_timer = self.bomb_lockout = 0.0
+        self.hitstop = self.shake = self.flash = self.hurt_flash = self.muzzle = 0.0
+        self.shockwave = None                     # [centre, radius, enemies already hit]
+        self.bg_y = 0.0
         self.wave = 0
         self.plan = []                            # [(seconds into the wave, enemy kind)]
         self.wave_time = self.break_timer = 0.0
+        self.since_drop = 0.0                     # for the pity timer
         self.banner = None                        # (title, subtitle, colour, seconds left)
         self.boss = None
+        self.boss_ghost = 0.0                     # boss bar's lagging "damage" segment
         self.dead_timer = None                    # counts down after the player explodes
 
         bar_x = C.WIDTH - C.HUD_BAR_W - 20
@@ -68,6 +84,8 @@ class GameScene(Scene):
         self.status_box = HudBox((8, C.HEIGHT - 72, 170, 66))
         self.white = pygame.Surface((C.WIDTH, C.HEIGHT))
         self.white.fill(C.WHITE)
+        self.red = pygame.Surface((C.WIDTH, C.HEIGHT))
+        self.red.fill(C.RED)
         self.next_wave()
 
     # ---------------------------------------------------------- scene hooks ---
@@ -89,12 +107,12 @@ class GameScene(Scene):
                 self.bomb()
 
     @property
-    def multiplier(self):
-        return min(C.MAX_MULTIPLIER, 1 + self.combo // C.COMBO_STEP)
-
-    @property
     def accuracy(self):
         return round(100 * self.shots_hit / max(1, self.shots_fired))
+
+    def points(self, base):
+        """Score for something worth `base`, after the multiplier and difficulty."""
+        return round(base * self.multiplier * self.mods["score"])
 
     # --------------------------------------------------------------- waves ---
     def next_wave(self):
@@ -110,7 +128,8 @@ class GameScene(Scene):
             assets.play("wave")
 
     def build_wave(self, n):
-        """The enemies of wave n and when they appear."""
+        """The enemies of wave n and when they appear. Pressure grows through numbers,
+        formations and how many enemies shoot - small enemies never get tougher."""
         if n % C.BOSS_EVERY == 0:
             return [(2.5, "boss")]
         plan = []
@@ -123,25 +142,31 @@ class GameScene(Scene):
             plan += [(random.uniform(2.0, t), "drones") for _ in range((n + 1) // 2)]
         if n >= 3:
             plan += [(random.uniform(3.0, max(3.5, t * 0.8)), "gunship") for _ in range(1 + (n - 3) // 4)]
+        if n >= 4:
+            plan += [(random.uniform(2.0, max(2.5, t * 0.7)), "ace") for _ in range(1 + n // 9)]
         return sorted(plan)
 
     def spawn(self, kind):
-        hp_scale = self.mods["hp"] * (1 + 0.1 * (self.wave - 1))
+        hp = self.mods["hp"]
         if kind == "fighter":
             shoots = self.wave >= 3 and random.random() < min(0.7, 0.15 * (self.wave - 2))
-            self.enemies.add(Fighter(random.uniform(40, C.WIDTH - 40), round(C.FIGHTER["hp"] * hp_scale), shoots))
+            self.enemies.add(Fighter(random.uniform(40, C.WIDTH - 40), round(C.FIGHTER["hp"] * hp), shoots))
+        elif kind == "ace":
+            self.enemies.add(Ace(round(C.ACE["hp"] * hp), random.random() < 0.5))
         elif kind == "drones":
             x = random.uniform(90, C.WIDTH - 90)
-            hp = round(C.DRONE["hp"] * hp_scale)
+            drone_hp = max(1, round(C.DRONE["hp"] * hp))
             v_shape = random.random() < 0.5
             for i in range(5):
                 offset = (i - 2) * 26 if v_shape else 0
-                self.enemies.add(Drone(x + offset, -40 - (abs(i - 2) if v_shape else i) * 38, hp, i * 0.6))
+                self.enemies.add(Drone(x + offset, -40 - (abs(i - 2) if v_shape else i) * 38, drone_hp, i * 0.6))
         elif kind == "gunship":
-            self.enemies.add(Gunship(random.uniform(80, C.WIDTH - 80), round(C.GUNSHIP["hp"] * hp_scale)))
+            growth = min(1.5, 1 + 0.05 * (self.wave - 3))
+            self.enemies.add(Gunship(random.uniform(80, C.WIDTH - 80), round(C.GUNSHIP["hp"] * hp * growth)))
         elif kind == "boss":
             level = self.wave // C.BOSS_EVERY
-            self.boss = Boss(round(C.BOSS["hp"] * self.mods["hp"] * (1 + 0.5 * (level - 1))))
+            self.boss = Boss(round(C.BOSS["hp"] * hp * (1 + C.BOSS["growth"] * (level - 1))))
+            self.boss_ghost = self.boss.max_hp
             self.enemies.add(self.boss)
 
     def run_director(self, dt):
@@ -153,6 +178,7 @@ class GameScene(Scene):
                 self.next_wave()
             return
         self.wave_time += dt
+        self.since_drop += dt
         while self.plan and self.plan[0][0] <= self.wave_time:
             self.spawn(self.plan.pop(0)[1])
         if not self.plan and not self.enemies:
@@ -170,9 +196,10 @@ class GameScene(Scene):
         self.fire_timer -= dt
         if self.fire_timer <= 0:
             self.fire_timer = max(0.0, self.fire_timer + interval)
-            for dx, angle in p.gun_pattern():
+            for dx, angle in C.WEAPON_PATTERNS[p.weapon]:
                 self.bullets.add(Bullet(p.pos.x + dx, p.rect.top + 8, angle))
                 self.shots_fired += 1
+            self.muzzle = 0.04
             assets.play("shoot")
         if p.missiles > 0:
             self.missile_timer -= dt
@@ -198,6 +225,8 @@ class GameScene(Scene):
         assets.play("enemy_shoot")
 
     def fire_ring(self, pos, count):
+        if self.dead_timer is not None:
+            return
         speed = C.ENEMY_BULLET_SPEED * 0.8 * self.mods["shot_speed"]
         start = random.uniform(0, 360)
         for i in range(count):
@@ -214,21 +243,46 @@ class GameScene(Scene):
         self.shots.add(Rocket(pos, vel, C.ROCKET_DAMAGE))
         assets.play("rocket")
 
+    # ---------------------------------------------------------------- bomb ---
     def bomb(self):
         p = self.player
+        if self.bomb_lockout > 0:
+            return
         if p.bombs <= 0:
             assets.play("menu_back")
             return
         p.bombs -= 1
-        self.flash = 0.35
+        p.invuln = max(p.invuln, C.BOMB_INVULN)
+        self.bomb_lockout = C.BOMB_LOCKOUT
+        self.flash = 0.25
         self.add_shake(14)
         assets.play("bomb")
-        for shot in self.shots:
-            self.particles.burst(shot.pos, C.HIGHLIGHT, 3, 80, 0.3)
-        self.shots.empty()
+        self.shockwave = [pygame.Vector2(p.pos), 0.0, set()]
         self.effects.add(Effect(IMG["blast_xl"], p.pos, 0.04))
+
+    def update_shockwave(self, dt):
+        """The bomb's ring grows from the plane; shots vanish and on-screen enemies
+        are hit (once each) the moment it reaches them."""
+        if not self.shockwave:
+            return
+        centre, radius, hit = self.shockwave
+        radius += C.SHOCKWAVE_RADIUS / C.SHOCKWAVE_TIME * dt
+        self.shockwave[1] = radius
+        r2 = radius * radius
+        for shot in list(self.shots):
+            if shot.pos.distance_squared_to(centre) <= r2:
+                self.particles.burst(shot.pos, C.HIGHLIGHT, 3, 80, 0.3)
+                shot.kill()
         for enemy in list(self.enemies):
-            self.hurt_enemy(enemy, C.BOMB_DAMAGE)
+            r = enemy.rect
+            if enemy in hit or not r.colliderect(SCREEN):
+                continue
+            nearest = pygame.Vector2(max(r.left, min(centre.x, r.right)), max(r.top, min(centre.y, r.bottom)))
+            if nearest.distance_squared_to(centre) <= r2:
+                hit.add(enemy)
+                self.hurt_enemy(enemy, C.BOMB_DAMAGE)
+        if radius >= C.SHOCKWAVE_RADIUS:
+            self.shockwave = None
 
     # ---------------------------------------------------------- collisions ---
     def collide(self):
@@ -250,44 +304,57 @@ class GameScene(Scene):
         if self.dead_timer is not None:
             return
         p = self.player
-        for shot in pygame.sprite.spritecollide(p, self.shots, False, touching):
+        for shot in pygame.sprite.spritecollide(p, self.shots, False, touching_core):
             if self.hit_player(shot.damage):
                 shot.kill()
                 self.effects.add(Effect(IMG["blast_s"], shot.pos, 0.03))
         for enemy in pygame.sprite.spritecollide(p, self.enemies, False, touching):
-            if self.hit_player(C.CONTACT_DAMAGE):
-                if isinstance(enemy, (Fighter, Drone)):
-                    self.destroy(enemy)
-                else:
-                    self.hurt_enemy(enemy, 10)
+            result = self.hit_player(C.CONTACT_DAMAGE)
+            if result is None:
+                continue
+            if isinstance(enemy, (Fighter, Drone)):
+                self.destroy(enemy)                 # small planes don't survive a collision
+            elif result != "shield":
+                self.hurt_enemy(enemy, 10)          # shielded rams don't hurt big ships
+        for _ in pygame.sprite.spritecollide(p, self.rings, True, _ring_pickup):
+            self.collect_ring()
         for powerup in pygame.sprite.spritecollide(p, self.powerups, True, touching):
             self.collect(powerup.kind)
 
     def hit_player(self, amount):
-        """Damage the player (unless invulnerable). Returns True if the hit landed."""
+        """Damage the player unless invulnerable. Returns take_hit's result (None = missed)."""
         result = self.player.take_hit(round(amount * self.mods["damage"]))
         if result is None:
-            return False
+            return None
         if result == "shield":
             assets.play("shield_hit")
-            self.particles.burst(self.player.pos, C.GREEN, 10, 140, 0.3)
-            return True
+            self.particles.burst(self.player.pos, C.CYAN, 10, 140, 0.3)
+            return result
         assets.play("hurt")
-        self.combo = 0
-        self.combo_timer = 0.0
+        self.multiplier = 1.0 if self.mods["harsh"] else max(1.0, self.multiplier / 2)
         self.add_shake(8)
+        self.hurt_flash = 0.2
+        self.hitstop = max(self.hitstop, C.HITSTOP["hurt"])
         self.particles.burst(self.player.pos, C.RED, 14, 170, 0.4)
         if result == "dead":
             self.dead_timer = 2.2
+            self.hitstop = C.HITSTOP["dead"]
             assets.play("explode_big")
             self.add_shake(18)
             self.effects.add(Effect(IMG["blast_l"], self.player.pos, 0.05))
             self.effects.add(Effect(IMG["explosion"], self.player.pos, 0.04, delay=0.2))
-        return True
+        return result
 
     def hurt_enemy(self, enemy, amount):
-        if not enemy.alive():
+        if not enemy.alive() or enemy.invulnerable:
             return
+        if isinstance(enemy, Boss):
+            # The boss sheds a ring for every 2% of its health you knock off.
+            enemy.ring_damage += amount
+            step = enemy.max_hp * 0.02
+            while enemy.ring_damage >= step:
+                enemy.ring_damage -= step
+                self.spawn_rings(enemy.pos + (random.uniform(-40, 40), enemy.rect.height / 2 - 20), 1)
         if enemy.damage(amount):
             self.destroy(enemy)
         elif self.hit_sound_timer <= 0:
@@ -306,6 +373,8 @@ class GameScene(Scene):
             self.effects.add(Effect(IMG["blast_l"], pos, 0.045))
             self.effects.add(Effect(IMG["explosion"], pos + (0, 30), 0.04, delay=0.15))
             self.add_shake(8)
+            self.hitstop = max(self.hitstop, C.HITSTOP["gunship"])
+            self.cancel_shots(into_rings=True)
             assets.play("explode_big")
         else:   # the boss goes up in a chain of blasts
             for i in range(9):
@@ -314,68 +383,157 @@ class GameScene(Scene):
             self.effects.add(Effect(IMG["blast_xl"], pos, 0.06, delay=1.3))
             self.add_shake(20)
             self.flash = 0.3
+            self.hitstop = C.HITSTOP["boss"]
+            self.cancel_shots(into_rings=True)
             self.boss = None
             assets.play("explode_big")
             self.app.play_music("game")
         self.particles.burst(pos, C.ORANGE, 16 if enemy.size == "small" else 40, 220, 0.5)
 
-        self.combo = self.combo + 1 if self.combo_timer > 0 else 1
-        self.combo_timer = C.COMBO_WINDOW
-        self.best_combo = max(self.best_combo, self.combo)
-        points = round(enemy.score * self.multiplier * self.mods["score"])
+        points = self.points(enemy.score)
         self.score += points
-        self.popup(str(points), C.WHITE if self.multiplier == 1 else C.HIGHLIGHT, pos)
+        self.popup(str(points), C.WHITE if self.multiplier < 2 else C.HIGHLIGHT, pos)
+        self.spawn_rings(pos, enemy.rings)
 
         if enemy.size == "boss":
-            for i, kind in enumerate(("heal", random_powerup(), random_powerup())):
-                self.powerups.add(PowerUp(kind, pos + ((i - 1) * 50, 0)))
-        elif random.random() < enemy.drop * self.mods["drops"]:
-            self.powerups.add(PowerUp(random_powerup(), pos))
+            self.drop("heal", pos + (-40, 0))
+            self.drop(self.choose_powerup(), pos + (40, 0))
+        elif self.kills == C.TUTORIAL_KILL:
+            self.drop("power", pos)             # the run's 10th kill always upgrades the gun
+        elif enemy.guaranteed:
+            self.drop(enemy.guaranteed, pos)
+        elif enemy.drop >= 1 or self.since_drop >= C.PITY_TIME or \
+                random.random() < enemy.drop * self.mods["drops"]:
+            self.drop(self.choose_powerup(), pos)
+
+    def boss_phase_break(self, boss):
+        """The boss changed phase: its shots turn into rings and it drops a power-up."""
+        self.cancel_shots(into_rings=True)
+        self.spawn_rings(boss.pos, C.BOSS["phase_rings"])
+        for i in range(4):
+            offset = (random.uniform(-45, 45), random.uniform(-80, 80))
+            self.effects.add(Effect(IMG["explosion"], boss.pos + offset, 0.04, delay=i * 0.12))
+        self.hitstop = max(self.hitstop, C.HITSTOP["phase"])
+        self.add_shake(10)
+        self.flash = 0.2
+        p = self.player
+        behind = p.weapon < C.EXPECTED_LEVEL.get(self.wave, C.MAX_WEAPON_LEVEL)
+        self.drop("power" if behind else self.choose_powerup(), boss.pos + (0, boss.rect.height / 2))
+        self.banner = (f"PHASE {boss.phase}", "THE DREADNOUGHT FIGHTS HARDER", C.ORANGE, 1.6)
+        assets.play("phase")
+
+    # ------------------------------------------------------- rings & drops ---
+    def spawn_rings(self, pos, count, burst=True):
+        for _ in range(count):
+            if len(self.rings) >= C.MAX_RINGS:
+                self.score += round(C.RING_POINTS * self.mods["score"])   # too many: pay out now
+            else:
+                self.rings.add(Ring(pos, burst))
+
+    def cancel_shots(self, into_rings):
+        for shot in self.shots:
+            if into_rings:
+                self.spawn_rings(shot.pos, 1, burst=False)
+            self.particles.burst(shot.pos, C.GREEN if into_rings else C.HIGHLIGHT, 3, 80, 0.3)
+        self.shots.empty()
+
+    def collect_ring(self):
+        p = self.player
+        self.rings_collected += 1
+        self.multiplier = min(C.MAX_MULTIPLIER, self.multiplier + C.RING_MULT_STEP)
+        self.best_multiplier = max(self.best_multiplier, self.multiplier)
+        self.mult_hold = C.MULT_HOLD
+        self.score += self.points(C.RING_POINTS)
+        p.energy = min(C.ENERGY_MAX, p.energy + C.RING_ENERGY)
+        self.ring_step = min(7, self.ring_step + 1) if self.ring_step_timer > 0 else 0
+        self.ring_step_timer = 0.4
+        assets.play(f"ring{self.ring_step}")
+
+    def choose_powerup(self):
+        """Weighted random kind, nudged toward what the player needs right now."""
+        p = self.player
+        expected = C.EXPECTED_LEVEL.get(self.wave, C.MAX_WEAPON_LEVEL)
+        weights = {}
+        for kind, info in POWERUPS.items():
+            w = info["weight"]
+            if kind == "power":
+                w = 5 if p.weapon >= C.MAX_WEAPON_LEVEL else 60 if p.weapon < expected else 20
+            elif kind == "heal":
+                w *= 2 if p.health < 50 else 0.25 if p.health >= 90 else 1
+            elif kind == "shield" and p.shield > 4:
+                w = 0
+            elif (kind == "rapid" and p.rapid > 0) or (kind == "missile" and p.missiles > 0):
+                w *= 0.5
+            elif kind == "bomb" and p.bombs >= C.MAX_BOMBS:
+                w *= 0.3
+            weights[kind] = w
+        kinds = list(weights)
+        return random.choices(kinds, weights=[weights[k] for k in kinds])[0]
+
+    def drop(self, kind, pos):
+        self.powerups.add(PowerUp(kind, pos))
+        self.since_drop = 0.0
 
     def collect(self, kind):
         p = self.player
-        letter, color, name, _, _ = POWERUPS[kind]
-        text = name
+        info = POWERUPS[kind]
+        text = info["name"]
         if kind == "power":
             if p.weapon < C.MAX_WEAPON_LEVEL:
                 p.weapon += 1
                 text = f"POWER {p.weapon}"
             else:
-                self.score += 1000
-                text = "MAX POWER 1000"
+                bonus = self.points(C.MAX_POWER_BONUS)
+                self.score += bonus
+                text = f"MAX POWER {bonus}"
         elif kind == "rapid":
-            p.rapid = C.RAPID_TIME
+            p.rapid = min(C.RAPID_CAP, p.rapid + C.RAPID_TIME)
+        elif kind == "missile":
+            p.missiles = min(C.MISSILE_CAP, p.missiles + C.MISSILE_TIME)
         elif kind == "shield":
             p.shield = C.SHIELD_TIME
         elif kind == "heal":
+            if p.health >= C.PLAYER_HEALTH:
+                bonus = self.points(C.FULL_HEALTH_BONUS)
+                self.score += bonus
+                text = f"REPAIR {bonus}"
             p.health = min(C.PLAYER_HEALTH, p.health + C.HEAL_AMOUNT)
         elif kind == "energy":
             p.energy = C.ENERGY_MAX
             p.overdrive = C.OVERDRIVE_TIME
-        elif kind == "missile":
-            p.missiles = C.MISSILE_TIME
         elif kind == "bomb":
             if p.bombs < C.MAX_BOMBS:
                 p.bombs += 1
             else:
-                self.score += 500
-                text = "BOMB 500"
+                bonus = self.points(C.FULL_BOMBS_BONUS)
+                self.score += bonus
+                text = f"BOMB {bonus}"
         assets.play("powerup")
-        self.particles.burst(p.pos, color, 12, 150, 0.4)
-        self.popup(text, color, p.pos - (0, 40))
+        self.particles.burst(p.pos, info["color"], 12, 150, 0.4)
+        self.popup(text, info["color"], p.pos - (0, 40))
 
     # ----------------------------------------------------------- feedback ---
     def add_shake(self, amount):
         if self.app.settings["screen_shake"]:
             self.shake = max(self.shake, amount)
 
+    def smoke(self, enemy):
+        """Small blasts on a badly damaged big ship."""
+        r = enemy.rect
+        pos = (random.uniform(r.left + r.w * 0.2, r.right - r.w * 0.2), random.uniform(r.top + r.h * 0.2, r.bottom - r.h * 0.2))
+        self.effects.add(Effect(IMG["blast_s"], pos, 0.04))
+
     def popup(self, text, color, pos):
         self.popups.append([ui.text_surface(text, C.TEXT_TINY, color), pos[0], pos[1], 0.8])
 
     # -------------------------------------------------------------- update ---
     def update(self, dt):
+        if self.hitstop > 0:                      # freeze-frame on big hits
+            self.hitstop = max(0.0, self.hitstop - dt)
+            return
         p = self.player
-        if self.dead_timer is None:
+        alive = self.dead_timer is None
+        if alive:
             self.time_alive += dt
             p.update(dt, pygame.key.get_pressed())
             self.fire_player(dt)
@@ -389,22 +547,33 @@ class GameScene(Scene):
                 return
 
         self.run_director(dt)
+        target = p if alive else None             # nothing is pulled toward a wreck
         self.bullets.update(dt)
         self.missiles.update(dt, self.enemies, self.particles)
         self.enemies.update(dt, self)
         self.shots.update(dt, self.particles)
-        self.powerups.update(dt, p)
+        self.rings.update(dt, target)
+        self.powerups.update(dt, target)
         self.effects.update(dt)
         self.particles.update(dt)
+        self.update_shockwave(dt)
         self.collide()
 
-        self.combo_timer = max(0.0, self.combo_timer - dt)
-        if self.combo_timer == 0:
-            self.combo = 0
+        # The multiplier holds for a moment after each ring, then drains (not between waves).
+        if self.mult_hold > 0:
+            self.mult_hold -= dt
+        elif self.break_timer <= 0 and not (self.boss and self.boss.entering):
+            self.multiplier = max(1.0, self.multiplier - C.MULT_DECAY * dt)
+        self.ring_step_timer -= dt
         self.hit_sound_timer -= dt
+        self.bomb_lockout -= dt
         self.shake = max(0.0, self.shake - 40 * dt)
         self.flash = max(0.0, self.flash - dt)
+        self.hurt_flash = max(0.0, self.hurt_flash - dt)
+        self.muzzle = max(0.0, self.muzzle - dt)
         self.bg_y = (self.bg_y + C.SCROLL_SPEED * dt) % IMG["background"].get_height()
+        if self.boss:
+            self.boss_ghost = max(self.boss.hp, self.boss_ghost - self.boss.max_hp * 0.35 * dt)
         if self.banner:
             title, sub, color, left = self.banner
             self.banner = (title, sub, color, left - dt) if left > dt else None
@@ -417,7 +586,9 @@ class GameScene(Scene):
 
     # ---------------------------------------------------------------- draw ---
     def draw(self, surface):
-        s = round(self.shake)
+        # Under a menu (pause, game over) the world is frozen: no shake, flashes or banners.
+        active = self.app.top is self
+        s = round(self.shake) if active and self.app.settings["screen_shake"] else 0
         ox, oy = (random.randint(-s, s), random.randint(-s, s)) if s else (0, 0)
 
         strip = IMG["background"]
@@ -426,35 +597,48 @@ class GameScene(Scene):
         surface.blit(strip, (ox, y - h + oy))
         surface.blit(strip, (ox, y + oy))
 
-        for sprite in self.powerups:
-            surface.blit(sprite.image, sprite.rect.move(ox, oy))
+        for group in (self.rings, self.powerups):
+            for sprite in group:
+                surface.blit(sprite.image, sprite.rect.move(ox, oy))
         for enemy in self.enemies:
             image = flash_of(enemy.image) if enemy.flash > 0 else enemy.image
             surface.blit(image, enemy.rect.move(ox, oy))
-        for group in (self.shots, self.bullets, self.missiles):
+        for group in (self.bullets, self.missiles, self.shots):
             for sprite in group:
                 surface.blit(sprite.image, sprite.rect.move(ox, oy))
 
         p = self.player
         if self.dead_timer is None and p.visible:
             surface.blit(p.image, p.rect.move(ox, oy))
+            if self.muzzle > 0:
+                nose = (p.rect.centerx + ox, p.rect.top + 6 + oy)
+                pygame.draw.circle(surface, C.HIGHLIGHT, nose, 6)
+                pygame.draw.circle(surface, C.WHITE, nose, 3)
             if p.shield > 0 and (p.shield > 2 or int(p.shield * 8) % 2 == 0):
-                ring = IMG["shield"]
-                surface.blit(ring, ring.get_rect(center=p.rect.move(ox, oy).center))
+                bubble = IMG["shield"]
+                surface.blit(bubble, bubble.get_rect(center=p.rect.move(ox, oy).center))
 
         for effect in self.effects:
             if effect.delay <= 0:
                 surface.blit(effect.image, effect.rect.move(ox, oy))
-        self.particles.draw(surface)
+        if self.shockwave:
+            centre, radius, _ = self.shockwave
+            pygame.draw.circle(surface, C.WHITE, (round(centre.x) + ox, round(centre.y) + oy), round(radius), 6)
+        self.particles.draw(surface, (ox, oy))
         for image, x, y, _ in self.popups:
             surface.blit(image, image.get_rect(center=(round(x), round(y))))
 
         self.draw_hud(surface)
+        if not active:
+            return
         if self.banner:
             title, sub, color, left = self.banner
             if title != "WARNING" or int(left * 4) % 2 == 0:
                 ui.draw_text(surface, title, C.TEXT_LARGE, color, (C.WIDTH // 2, C.HEIGHT // 2 - 60))
             ui.draw_text(surface, sub, C.TEXT_TINY, C.WHITE, (C.WIDTH // 2, C.HEIGHT // 2 - 28))
+        if self.hurt_flash > 0:
+            self.red.set_alpha(int(self.hurt_flash / 0.2 * 90))
+            surface.blit(self.red, (0, 0))
         if self.flash > 0:
             self.white.set_alpha(min(255, int(self.flash * 600)))
             surface.blit(self.white, (0, 0))
@@ -462,17 +646,30 @@ class GameScene(Scene):
     def draw_hud(self, surface):
         p = self.player
         ui.draw_text(surface, f"SCORE {self.score}", C.TEXT_SMALL, C.WHITE, (10, 10), "topleft")
-        if self.combo > 1:
-            ui.draw_text(surface, f"X{self.multiplier}", C.TEXT_SMALL, C.HIGHLIGHT, (10, 32), "topleft")
-            ui.bar(surface, pygame.Rect(46, 37, 60, 6), self.combo_timer / C.COMBO_WINDOW, C.HIGHLIGHT)
-            ui.draw_text(surface, f"COMBO {self.combo}", C.TEXT_TINY, C.GREY, (112, 34), "topleft")
+        m = self.multiplier
+        if m >= C.MAX_MULTIPLIER:
+            color = C.HIGHLIGHT if (pygame.time.get_ticks() // 150) % 2 else C.ORANGE
+            label = "X5.0 MAX"
+        else:
+            color = C.WHITE if m < 2 else C.HIGHLIGHT if m < 3.5 else C.ORANGE
+            label = f"X{m:.1f}"
+        rect = ui.draw_text(surface, label, C.TEXT_SMALL, color, (10, 32), "topleft")
+        if m > 1:
+            ui.bar(surface, pygame.Rect(rect.right + 8, 38, 40, 5), self.mult_hold / C.MULT_HOLD, C.GREEN)
         ui.draw_text(surface, f"WAVE {self.wave}", C.TEXT_SMALL, C.WHITE, (C.WIDTH - 10, 10), "topright")
         best = max(self.score, self.app.scores[0]["score"] if self.app.scores else 0)
         ui.draw_text(surface, f"HI {best}", C.TEXT_TINY, C.GREY, (C.WIDTH - 10, 32), "topright")
 
-        if self.boss and self.boss.alive() and not self.boss.entering:
-            ui.draw_text(surface, "DREADNOUGHT", C.TEXT_TINY, C.RED, (C.WIDTH // 2, 58))
-            ui.bar(surface, pygame.Rect(75, 68, 300, 8), self.boss.hp / self.boss.max_hp, C.RED)
+        boss = self.boss
+        if boss and boss.alive():
+            armoured = boss.invulnerable
+            ui.draw_text(surface, "DREADNOUGHT", C.TEXT_TINY, C.GREY if armoured else C.RED, (C.WIDTH // 2, 58))
+            bar = pygame.Rect(75, 68, 300, 8)
+            pygame.draw.rect(surface, (40, 40, 55), bar)
+            pygame.draw.rect(surface, C.WHITE, (bar.x, bar.y, round(bar.w * self.boss_ghost / boss.max_hp), bar.h))
+            pygame.draw.rect(surface, C.DARK_GREY if armoured else C.RED,
+                             (bar.x, bar.y, round(bar.w * max(0, boss.hp) / boss.max_hp), bar.h))
+            pygame.draw.rect(surface, C.WHITE, bar, 1)
 
         self.draw_bar(surface, self.health_box, p.health / C.PLAYER_HEALTH, C.RED, IMG["hud_health"])
         if p.overdrive > 0:
@@ -507,10 +704,10 @@ class GameScene(Scene):
             icon = IMG["powerup_small_bomb"] if i < p.bombs else IMG["bomb_empty"]
             s.blit(icon, (40 + i * 20, 22))
         x = 2
-        for kind, left, total in (("rapid", p.rapid, C.RAPID_TIME), ("shield", p.shield, C.SHIELD_TIME),
-                                  ("missile", p.missiles, C.MISSILE_TIME), ("energy", p.overdrive, C.OVERDRIVE_TIME)):
+        for kind, left, total in (("rapid", p.rapid, C.RAPID_CAP), ("shield", p.shield, C.SHIELD_TIME),
+                                  ("missile", p.missiles, C.MISSILE_CAP), ("energy", p.overdrive, C.OVERDRIVE_TIME)):
             if left > 0:
                 s.blit(IMG["powerup_small_" + kind], (x, 44))
-                ui.bar(s, pygame.Rect(x + 19, 52, 18, 4), left / total, POWERUPS[kind][1])
+                ui.bar(s, pygame.Rect(x + 19, 52, 18, 4), left / total, POWERUPS[kind]["color"])
                 x += 42
         box.end(surface)

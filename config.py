@@ -6,6 +6,7 @@ WIDTH, HEIGHT = 450, 700
 FPS = 60
 MAX_DT = 1 / 30          # cap a frame's time step so a hitch can't teleport sprites
 TITLE = "Plane War"
+CLICK_GUARD_MS = 300     # ignore clicks this long after a screen changes (no double-click fall-through)
 
 # --- Colours -----------------------------------------------------------------
 WHITE = (255, 255, 255)
@@ -14,11 +15,12 @@ GREY = (190, 190, 200)
 DARK_GREY = (110, 110, 125)
 HIGHLIGHT = (255, 220, 60)     # selected menu item
 RED = (235, 60, 60)
-GREEN = (90, 220, 110)
+GREEN = (90, 220, 110)         # reserved for score rings
 BLUE = (60, 120, 255)
 CYAN = (80, 220, 240)
 ORANGE = (255, 150, 40)
 PURPLE = (175, 90, 230)
+MAGENTA = (255, 70, 140)       # reserved for enemy orbs
 PANEL = (10, 14, 30)
 
 # --- Text sizes (the pixel font is only crisp at these sizes) ----------------
@@ -37,40 +39,72 @@ ENERGY_DRAIN = 30            # per second while boosting
 ENERGY_REGEN = 10            # per second, only while Shift is released
 LOW_ENERGY = 30              # "LOW ENERGY" flashes below this
 PLAYER_HEALTH = 100
-INVULN_TIME = 1.2            # seconds of blinking invulnerability after a hit
 CONTACT_DAMAGE = 20          # flying into an enemy
-START_BOMBS = 1
+CORE_HITBOX = 0.6            # enemy shots only hit the middle 60% of the plane
 MAX_BOMBS = 3
 
 # --- Player weapons ---------------------------------------------------------------
-FIRE_INTERVAL = 0.1          # 10 shots per second
-RAPID_FIRE_MULT = 0.5        # interval multiplier while RAPID is active (20/s)
+FIRE_INTERVAL = 0.1          # 10 volleys per second
+RAPID_FIRE_MULT = 0.67       # interval multiplier while RAPID is active (x1.5 fire rate)
 BULLET_SPEED = 800           # clearly faster than the boosted plane (600)
 BULLET_DAMAGE = 1
 BULLET_SPIN_TIME = 0.08      # seconds per frame of the spinning fireball
-MAX_WEAPON_LEVEL = 4         # 1 single, 2 double, 3 triple spread, 4 five-way spread
+# (x offset from the nose, angle in degrees) for each stream. Every level fires
+# everything the level before it did, so damage never goes down when you level up.
+WEAPON_PATTERNS = {
+    1: [(0, 0)],
+    2: [(-8, 0), (8, 0)],
+    3: [(-8, 0), (8, 0), (-16, -6), (16, 6)],
+    4: [(-5, 0), (5, 0), (-15, 0), (15, 0), (-20, -7), (20, 7)],
+}
+MAX_WEAPON_LEVEL = 4
 MISSILE_INTERVAL = 0.55      # seconds between homing-missile pairs
 MISSILE_SPEED = 520
 MISSILE_TURN = 5.0           # radians per second
 MISSILE_DAMAGE = 3
-BOMB_DAMAGE = 30             # to every enemy on screen
+
+# --- Bombs -------------------------------------------------------------------------
+BOMB_DAMAGE = 30             # to every enemy on screen the shockwave reaches
+BOMB_INVULN = 1.5
+BOMB_LOCKOUT = 1.0           # seconds before another bomb can be dropped
+SHOCKWAVE_TIME = 0.45        # seconds for the shockwave to reach full size
+SHOCKWAVE_RADIUS = 520
 
 # --- Power-ups (seconds) -------------------------------------------------------
-RAPID_TIME = 8
-SHIELD_TIME = 10
-MISSILE_TIME = 10
-OVERDRIVE_TIME = 6           # ENERGY power-up: unlimited boost
+RAPID_TIME, RAPID_CAP = 8, 16          # each pick-up adds time, up to the cap
+MISSILE_TIME, MISSILE_CAP = 12, 24
+SHIELD_TIME = 8                        # a pick-up resets the timer
+OVERDRIVE_TIME = 6                     # ENERGY pick-up: free boosting
 HEAL_AMOUNT = 30
+MAX_POWER_BONUS = 2000                 # POWER at max level
+FULL_HEALTH_BONUS = 500                # REPAIR at full health
+FULL_BOMBS_BONUS = 1000                # BOMB with 3 bombs held
 POWERUP_SPEED = 70           # falling speed
 POWERUP_MAGNET = 90          # pulled toward the player within this distance
+PITY_TIME = 40               # if nothing has dropped for this long, the next kill drops
+TUTORIAL_KILL = 10           # this kill of the run always drops POWER
+# Weapon level a player "should" have on each wave; POWER drops more often when behind.
+EXPECTED_LEVEL = {1: 1, 2: 2, 3: 2, 4: 3, 5: 3, 6: 3, 7: 3, 8: 4}
+
+# --- Score rings ----------------------------------------------------------------------
+RING_POINTS = 10             # per ring, times the multiplier
+RING_ENERGY = 3              # boost energy per ring
+RING_MULT_STEP = 0.05        # multiplier gained per ring
+MAX_MULTIPLIER = 5.0
+MULT_HOLD = 3.0              # seconds without a ring before the multiplier starts to fall
+MULT_DECAY = 0.25            # per second, down to x1.0
+RING_MAGNET = 90             # px; doubled while boosting or in overdrive
+MAX_RINGS = 150              # beyond this, rings pay out instantly
 
 # --- Enemies ---------------------------------------------------------------------
-# hp, speed (px/s), score, power-up drop chance
-FIGHTER = dict(hp=6, speed=(170, 230), score=100, drop=0.08, width=56, fire_every=2.4)
-DRONE = dict(hp=3, speed=160, score=60, drop=0.05, width=32, sway=60, sway_speed=2.6)
-GUNSHIP = dict(hp=40, speed=90, score=600, drop=1.0, width=58, hover_y=130, hover_time=7.0,
-               rocket_every=1.7, spread_every=2.6)
-BOSS = dict(hp=450, score=5000, width=120, y=150)
+# hp, speed (px/s), score, rings dropped, power-up drop chance
+FIGHTER = dict(hp=8, speed=(170, 230), score=100, rings=2, drop=0.03, width=56)
+ACE = dict(hp=14, score=500, rings=3, width=56, cross_time=4.5, fire_every=1.4)
+DRONE = dict(hp=3, speed=160, score=60, rings=1, drop=0.03, width=32, sway=60, sway_speed=2.6)
+GUNSHIP = dict(hp=60, speed=90, score=1500, rings=6, width=58, hover_y=130, hover_time=10.0,
+               rocket_every=2.2, spread_every=2.6)
+BOSS = dict(hp=800, growth=0.75, score=20000, width=110, y=150, break_time=1.5,
+            phase_rings=8, death_rings=20)
 ENEMY_BULLET_SPEED = 230
 ROCKET_SPEED = 280
 ORB_DAMAGE = 10
@@ -80,16 +114,15 @@ ROCKET_DAMAGE = 15
 BOSS_EVERY = 5               # a boss arrives on waves 5, 10, 15...
 WAVE_BREAK = 2.5             # seconds of calm (with the WAVE banner) between waves
 DIFFICULTIES = {
-    # name: enemy hp, enemy shot speed, damage taken, drop chance, score multiplier
-    "easy":   dict(hp=0.75, shot_speed=0.8, damage=0.6, drops=1.3, score=0.75),
-    "normal": dict(hp=1.0, shot_speed=1.0, damage=1.0, drops=1.0, score=1.0),
-    "hard":   dict(hp=1.3, shot_speed=1.2, damage=1.35, drops=0.8, score=1.5),
+    # enemy hp, enemy shot speed, damage taken, drop chance, score multiplier,
+    # starting bombs, invulnerability after a hit (s), multiplier reset (not halved) when hit
+    "easy":   dict(hp=0.75, shot_speed=0.8, damage=0.6, drops=1.33, score=0.75, bombs=3, invuln=1.5, harsh=False),
+    "normal": dict(hp=1.0, shot_speed=1.0, damage=1.0, drops=1.0, score=1.0, bombs=2, invuln=1.0, harsh=False),
+    "hard":   dict(hp=1.3, shot_speed=1.2, damage=1.35, drops=0.67, score=1.5, bombs=1, invuln=0.8, harsh=True),
 }
 
-# --- Scoring -----------------------------------------------------------------------
-COMBO_WINDOW = 2.0           # seconds to make the next kill to keep a combo going
-COMBO_STEP = 5               # every 5 chained kills raises the multiplier by 1
-MAX_MULTIPLIER = 5
+# --- Feedback ---------------------------------------------------------------------
+HITSTOP = dict(hurt=0.05, gunship=0.06, phase=0.08, dead=0.12, boss=0.15)   # freeze-frame lengths
 
 # --- World & HUD -------------------------------------------------------------------
 SCROLL_SPEED = 100           # background scroll, px/s

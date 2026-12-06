@@ -8,7 +8,7 @@ import pygame
 
 import assets
 import save
-from config import WIDTH, HEIGHT, FPS, MAX_DT, TITLE, WHITE, TEXT_TINY
+from config import WIDTH, HEIGHT, FPS, MAX_DT, TITLE, WHITE, TEXT_TINY, CLICK_GUARD_MS
 import ui
 
 
@@ -38,6 +38,7 @@ class App:
         self.clock = pygame.time.Clock()
         self.scenes = []
         self.running = True
+        self.click_guard = 0    # ignore mouse clicks until this time (ms)
 
         from scenes import MainMenu   # imported here: scenes need assets loaded first
         self.push(MainMenu(self))
@@ -47,13 +48,20 @@ class App:
     def top(self):
         return self.scenes[-1] if self.scenes else None
 
+    def guard_clicks(self):
+        """After a screen change, ignore clicks briefly so the second click of a
+        double-click can't land on whatever is under the cursor on the new screen."""
+        self.click_guard = pygame.time.get_ticks() + CLICK_GUARD_MS
+
     def push(self, scene):
         self.scenes.append(scene)
+        self.guard_clicks()
         scene.enter()
 
     def pop(self):
         if self.scenes:
             self.scenes.pop()
+        self.guard_clicks()
         if self.top:
             self.top.resume()
 
@@ -94,9 +102,13 @@ class App:
         """Events that mean the same thing in every scene. Returns True if used."""
         if event.type == pygame.QUIT:
             self.running = False
+        elif event.type == pygame.MOUSEBUTTONDOWN and pygame.time.get_ticks() < self.click_guard:
+            pass    # swallowed: see guard_clicks()
         elif event.type in (pygame.WINDOWFOCUSGAINED, pygame.TEXTEDITING, pygame.TEXTINPUT):
             # SDL can switch text input back on when the window regains focus.
             pygame.key.stop_text_input()
+            if event.type == pygame.WINDOWFOCUSGAINED:
+                self.guard_clicks()     # the click that refocuses the window isn't for us
         elif event.type == pygame.WINDOWFOCUSLOST:
             if self.top:
                 self.top.focus_lost()
@@ -107,15 +119,22 @@ class App:
         return True
 
     def draw(self):
-        # Overlays draw on top of the scene below them, so start from the lowest
-        # scene that is visible.
-        first = len(self.scenes) - 1
-        while first > 0 and self.scenes[first].overlay:
-            first -= 1
-        for scene in self.scenes[first:]:
+        # Walk down from the top: an overlay shows the scene beneath it. A full-screen
+        # overlay (settings or help opened from pause) hides other overlays under it,
+        # so the pause menu doesn't show through.
+        visible = [self.top]
+        for scene in reversed(self.scenes[:-1]):
+            above = visible[-1]
+            if not above.overlay:
+                break
+            if above.hides_overlays and scene.overlay:
+                continue
+            visible.append(scene)
+        for scene in reversed(visible):
             scene.draw(self.screen)
         if self.settings["show_fps"]:
-            ui.draw_text(self.screen, f"FPS {self.clock.get_fps():.0f}", TEXT_TINY, WHITE, (6, 6), "topleft")
+            ui.draw_text(self.screen, f"FPS {self.clock.get_fps():.0f}", TEXT_TINY, WHITE,
+                         (WIDTH // 2, HEIGHT - 4), "midbottom")
 
     def frame(self, dt):
         """One step of the game: input, update the top scene, draw everything."""

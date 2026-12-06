@@ -185,6 +185,7 @@ class Menu:
         self.rows = [pygame.Rect(0, 0, width, spacing - 6) for _ in items]
         for i, row in enumerate(self.rows):
             row.center = (center_x, top + i * spacing)
+        self.value_rects = {}   # where each value was last drawn (for clicking a Choice's arrows)
         self._highlight = pygame.Surface((width, spacing - 6), pygame.SRCALPHA)
         self._highlight.fill((255, 255, 255, 38))
 
@@ -225,10 +226,14 @@ class Menu:
                 self._select(i)
             return i is not None
         if event.type == pygame.MOUSEWHEEL:
+            # Only sliders and choices scroll (never toggles like FULLSCREEN). Trackpads
+            # send many events with y == 0 until a whole notch builds up: ignore those.
             i = self._row_at(pygame.mouse.get_pos())
-            if i is not None and self.items[i].adjust(1 if event.y > 0 else -1):
+            if i is None or event.y == 0 or not isinstance(self.items[i], (Slider, Choice)):
+                return False
+            if self.items[i].adjust(1 if event.y > 0 else -1):
                 assets.play("menu_move")
-            return i is not None
+            return True
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             i = self._row_at(event.pos)
             if i is None:
@@ -244,7 +249,8 @@ class Menu:
                     item.adjust(-1 if event.pos[0] < row.centerx else 1)
                 assets.play("menu_move")
             elif isinstance(item, Choice):
-                item.adjust(-1 if event.pos[0] < row.centerx else 1)
+                middle = self.value_rects[i].centerx if i in self.value_rects else row.centerx
+                item.adjust(-1 if event.pos[0] < middle else 1)
                 assets.play("menu_move")
             else:
                 self._choose(item)
@@ -279,6 +285,7 @@ class Menu:
                 bar(surface, track, value, color)
             else:
                 vrect = draw_text(surface, value, self.size, color, (row.right - 22, row.centery), "midright")
+                self.value_rects[i] = vrect
                 if isinstance(item, Choice) and selected:
                     arrow(surface, color, (vrect.left - 9, row.centery), -1, 4)
                     arrow(surface, color, (vrect.right + 9, row.centery), 1, 4)

@@ -13,8 +13,8 @@ transparent background works best for sprites.
 | File | Used for |
 | --- | --- |
 | `plane.png` | The player's ship |
-| `HENRY.png` | **Fighter** enemy (dives straight down, later waves shoot back) |
-| `enemy.png` | Sprite sheet, every part is used: propeller pod = **Drone** enemy (2 frames), armoured airship = **Gunship** enemy and, until `sprites/boss.png` exists, the **Boss** (4 frames), rocket = enemy rockets and the player's homing missiles, green ring = the shield, 13-frame fireball = big explosions |
+| `HENRY.png` | **Fighter** enemy, and the red-tinted **Ace** |
+| `enemy.png` | Sprite sheet, every part is used: propeller pod = **Drone** enemy (2 frames), armoured airship = **Gunship** enemy and, until `sprites/boss.png` exists, the **Boss** (4 frames), rocket = enemy rockets and (tinted blue) the player's homing missiles, green ring = the spinning **score rings**, 13-frame fireball = big explosions and the bomb blast |
 | `explosion.png` | Standard explosion (4x4 frames) |
 | `sprites/bullet.png` | Player shot: 4 spinning frames, then 3 impact frames |
 | `background.jpg` | Scrolling ground (mirrored so it loops with no seam) |
@@ -29,18 +29,20 @@ Listed most-visible first.
 | File | Size in game | What to look for |
 | --- | --- | --- |
 | `sprites/powerup_power.png` | 28 x 28 | Weapon upgrade pick-up (orange "P") |
-| `sprites/powerup_rapid.png` | 28 x 28 | Rapid fire pick-up (red "R") |
-| `sprites/powerup_shield.png` | 28 x 28 | Shield pick-up (green "S") |
-| `sprites/powerup_heal.png` | 28 x 28 | Repair / health pick-up (pink "H") |
-| `sprites/powerup_energy.png` | 28 x 28 | Energy / overdrive pick-up (blue "E") |
+| `sprites/powerup_rapid.png` | 28 x 28 | Rapid fire pick-up (yellow "R") |
 | `sprites/powerup_missile.png` | 28 x 28 | Homing missiles pick-up (purple "M") |
-| `sprites/powerup_bomb.png` | 28 x 28 | Bomb pick-up (yellow "B") |
-| `sprites/enemy_bullet.png` | 20 x 20 | Round glowing enemy shot |
+| `sprites/powerup_shield.png` | 28 x 28 | Shield pick-up (cyan "S") |
+| `sprites/powerup_heal.png` | 28 x 28 | Repair / health pick-up (red "H") |
+| `sprites/powerup_energy.png` | 28 x 28 | Energy / overdrive pick-up (blue "E") |
+| `sprites/powerup_bomb.png` | 28 x 28 | Bomb pick-up (white "B") |
+| `sprites/enemy_bullet.png` | 20 x 20 | Round glowing enemy shot (only its bright middle hurts, so a soft glow is fine) |
 | `sprites/boss.png` | 110 px wide | A big boss ship seen from above, **nose pointing down** |
-| `sprites/shield.png` | about 70 x 78 | A bubble or ring drawn around the player |
+| `sprites/shield.png` | about 72 x 76 | A translucent bubble drawn around the player |
 
 Pick-ups look best as round or capsule icons with a clear symbol, all in one
-matching style. Ships should be top-down pixel art like `plane.png`.
+matching style. Keep the colours: green is reserved for score rings and
+magenta/pink for enemy shots, so nothing good looks like something deadly.
+Ships should be top-down pixel art like `plane.png`.
 
 ### Optional music
 
@@ -69,6 +71,8 @@ synthesized in code (see `SFX` in `assets.py`).
 | `wave` | A new wave starts |
 | `boss_warning` | The boss is coming |
 | `game_over` | Game over |
+| `phase` | The boss changes attack phase |
+| `ring0` ... `ring7` | Collecting a score ring (8 rising pitches for quick pick-ups in a row) |
 | `menu_move` / `menu_select` / `menu_back` | Menu navigation |
 
 ## Where to find free assets

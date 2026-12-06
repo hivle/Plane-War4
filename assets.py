@@ -73,6 +73,13 @@ def tint(img, color):
     return out
 
 
+def add_color(img, color):
+    """Copy of img with a colour added to every pixel (a red ace, blue missiles...)."""
+    out = img.copy()
+    out.fill(color, special_flags=pygame.BLEND_RGB_ADD)
+    return out
+
+
 # ------------------------------------------------------------------- fonts ---
 # ka1.ttf is built on a pixel grid. Rendered without antialiasing it is only
 # crisp at certain sizes; others (12-14, 24-26, 34-36, ...) show grid lines.
@@ -114,7 +121,7 @@ def render(text, size, color):
 # ------------------------------------------------------------- placeholders ---
 # Placeholders are drawn so that missing art still reads clearly in-game.
 
-def placeholder_capsule(letter, color, size=28):
+def placeholder_capsule(letter, color, size=28, ink=(255, 255, 255)):
     """A glossy power-up capsule with a letter in the middle."""
     s = pygame.Surface((size, size), pygame.SRCALPHA)
     r = size // 2
@@ -123,8 +130,18 @@ def placeholder_capsule(letter, color, size=28):
     pygame.draw.circle(s, color, (r, r), r - 3)
     pygame.draw.circle(s, (255, 255, 255), (r, r), r, 2)
     pygame.draw.ellipse(s, (255, 255, 255, 110), (r // 2, max(2, size // 7), r, r // 2))  # shine
-    text = render(letter, 16 if size >= 24 else 10, (255, 255, 255))
+    text = render(letter, 16 if size >= 24 else 10, ink)
     s.blit(text, text.get_rect(center=(r, r + 1)))
+    return s
+
+
+def placeholder_bubble(size, color):
+    """A translucent shield bubble."""
+    s = pygame.Surface(size, pygame.SRCALPHA)
+    rect = s.get_rect()
+    pygame.draw.ellipse(s, (*color, 45), rect)
+    pygame.draw.ellipse(s, (*color, 210), rect, 3)
+    pygame.draw.ellipse(s, (255, 255, 255, 90), (rect.w // 5, rect.h // 8, rect.w // 3, rect.h // 6))
     return s
 
 
@@ -218,6 +235,7 @@ def load_all():
         "plane.png", lambda: placeholder_box((50, 58), (60, 90, 200), "YOU")), C.PLAYER_WIDTH)
     IMG["fighter"] = fit_width(_image_or_placeholder(
         "HENRY.png", lambda: placeholder_box((56, 46), (90, 90, 120), "FIGHTER")), C.FIGHTER["width"])
+    IMG["ace"] = add_color(fit_width(IMG["fighter"], C.ACE["width"]), (110, 0, 0))   # the red ace
 
     # Player bullet: 7 frames in one row - 4 spinning travel frames, then 3 impact frames.
     row = _image_or_placeholder("sprites/bullet.png", lambda: placeholder_box((168, 20), (255, 140, 0), ""))
@@ -243,6 +261,10 @@ def load_all():
     else:
         IMG["boss"] = [fit_width(boss_art, C.BOSS["width"])]
     IMG["rocket"] = scale(_sheet_part(sheet, ROCKET_RECT, "R"), (27, 12))   # nose points right
+    IMG["missile"] = add_color(IMG["rocket"], (0, 70, 130))     # your homing missiles: blue
+    # Green score ring, spinning like a coin (the frames squeeze it sideways).
+    ring = scale(_sheet_part(sheet, RING_RECT, "O"), (18, 30))
+    IMG["ring"] = [pad(scale(ring, (w, 30)), (18, 30)) for w in (18, 14, 8, 2, 8, 14)]
     if sheet is None:
         blast = [placeholder_orb((255, 150, 40), 4 + 2 * i) for i in range(10)]
     else:
@@ -251,16 +273,15 @@ def load_all():
     IMG["blast_s"] = blast
     IMG["blast_l"] = [scale(f, (110, 110)) for f in blast]
     IMG["blast_xl"] = [scale(f, (220, 220)) for f in blast]
-    ring_size = (IMG["player"].get_width() + 20, IMG["player"].get_height() + 20)
-    IMG["shield"] = optional_art("shield", ring_size, lambda: scale(_sheet_part(sheet, RING_RECT, "O"), ring_size))
-    IMG["shield"].set_alpha(200)
-
     # Art the owner hasn't found yet: placeholders until resources/sprites/<name>.png exists.
-    IMG["orb"] = optional_art("enemy_bullet", (20, 20), lambda: placeholder_orb((255, 70, 140), 5))
-    for kind, (letter, color, *_rest) in POWERUPS.items():
+    bubble = (IMG["player"].get_width() + 22, IMG["player"].get_height() + 18)
+    IMG["shield"] = optional_art("shield", bubble, lambda: placeholder_bubble(bubble, C.CYAN))
+    IMG["orb"] = optional_art("enemy_bullet", (20, 20), lambda: placeholder_orb(C.MAGENTA, 5))
+    for kind, info in POWERUPS.items():
+        letter, color, ink = info["letter"], info["color"], info.get("ink", C.WHITE)
         IMG["powerup_" + kind] = optional_art("powerup_" + kind, (28, 28),
-                                              lambda l=letter, c=color: placeholder_capsule(l, c, 28))
-        IMG["powerup_small_" + kind] = placeholder_capsule(letter, color, 18) \
+                                              lambda l=letter, c=color, i=ink: placeholder_capsule(l, c, 28, i))
+        IMG["powerup_small_" + kind] = placeholder_capsule(letter, color, 18, ink) \
             if f"sprites/powerup_{kind}.png" in MISSING else scale(IMG["powerup_" + kind], (18, 18))
     empty = pygame.Surface((18, 18), pygame.SRCALPHA)
     pygame.draw.circle(empty, (90, 90, 105), (9, 9), 8, 2)
@@ -382,7 +403,12 @@ SFX = {
     "menu_move":    [[("square", 700, 700, 0.025, 0.09)]],
     "menu_select":  [[("square", 660, 660, 0.04, 0.14), ("square", 990, 990, 0.07, 0.14)]],
     "menu_back":    [[("square", 990, 990, 0.04, 0.14), ("square", 660, 660, 0.07, 0.14)]],
+    "phase":        [[("saw", 180, 620, 0.35, 0.22)]],
 }
+# Ring pick-ups climb a scale when collected in quick succession: ring0 ... ring7.
+for _step in range(8):
+    _f = 1046 * 2 ** (2 * _step / 12)
+    SFX[f"ring{_step}"] = [[("tri", _f, _f * 1.5, 0.06, 0.16)]]
 
 SOUNDS = {}
 

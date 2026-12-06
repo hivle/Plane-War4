@@ -14,7 +14,8 @@ from ui import Button, Toggle, Slider, Choice
 
 class Scene:
     """Base class for every screen."""
-    overlay = False     # True: the scene underneath stays visible (pause, dialogs)
+    overlay = False         # True: the scene underneath stays visible (pause, dialogs)
+    hides_overlays = False  # True: other overlays underneath are hidden (only the base shows)
 
     def __init__(self, app):
         self.app = app
@@ -163,9 +164,9 @@ class MainMenu(MenuScene):
 
 
 DIFFICULTY_TEXT = {
-    "easy": "FEWER HITS NEEDED - LESS DAMAGE - MORE DROPS",
-    "normal": "THE INTENDED CHALLENGE",
-    "hard": "TOUGHER FASTER ENEMIES - SCORE X1.5",
+    "easy": "WEAKER ENEMIES - LESS DAMAGE - 3 BOMBS",
+    "normal": "THE INTENDED CHALLENGE - 2 BOMBS",
+    "hard": "TOUGHER ENEMIES - FASTER SHOTS - SCORE X1.5",
 }
 
 
@@ -221,6 +222,7 @@ class SettingsMenu(MenuScene):
             Button("BACK", self.back, "SAVE AND RETURN"),
         ]
         super().__init__(app, items, top=215, spacing=40, size=C.TEXT_SMALL, width=340, overlay=overlay)
+        self.hides_overlays = overlay       # opened from pause: hide the pause menu behind it
 
     def confirm_reset(self):
         def reset():
@@ -295,6 +297,7 @@ class HowToPlay(MenuScene):
 
     def __init__(self, app, overlay=False):
         super().__init__(app, [Button("BACK", self.back)], top=C.HEIGHT - 70, overlay=overlay)
+        self.hides_overlays = overlay
         self.page = 0
         self.icons = {}     # scaled enemy pictures, made once
 
@@ -331,38 +334,43 @@ class HowToPlay(MenuScene):
 
     def _page_0(self, surface, box):
         self._rows(surface, box, [
-            ("WASD", "FLY"), ("ARROWS", "ALSO FLY"), ("SHIFT", "BOOST - USES ENERGY"),
+            ("WASD", "FLY"), ("ARROWS", "ALSO FLY"), ("SHIFT", "BOOST WHILE MOVING"),
             ("X OR B", "DROP A BOMB"), ("P OR ESC", "PAUSE"), ("F11", "FULLSCREEN"),
             ("FIRE", "AUTOMATIC"), ("ENERGY", "REFILLS WHEN SHIFT IS UP"),
-            ("COMBO", "QUICK KILLS RAISE THE MULTIPLIER"), ("BOSS", "EVERY 5TH WAVE"),
+            ("RINGS", "RAISE THE SCORE MULTIPLIER"), ("BOSS", "EVERY 5TH WAVE"),
         ])
 
     def _page_1(self, surface, box):
         from sprites import POWERUPS
-        y = box.top + 34
-        for kind, (letter, color, name, desc, _) in POWERUPS.items():
+        y = box.top + 30
+        for kind, info in POWERUPS.items():
             icon = IMG["powerup_" + kind]
             surface.blit(icon, icon.get_rect(center=(box.left + 34, y)))
-            ui.draw_text(surface, name, C.TEXT_SMALL, color, (box.left + 62, y), "midleft")
-            ui.draw_text(surface, desc, C.TEXT_TINY, C.WHITE, (box.right - 16, y), "midright")
-            y += 52
+            ui.draw_text(surface, info["name"], C.TEXT_SMALL, info["color"], (box.left + 62, y), "midleft")
+            ui.draw_text(surface, info["desc"], C.TEXT_TINY, C.WHITE, (box.right - 16, y), "midright")
+            y += 46
+        ring = IMG["ring"][0]
+        surface.blit(ring, ring.get_rect(center=(box.left + 34, y)))
+        ui.draw_text(surface, "RING", C.TEXT_SMALL, C.GREEN, (box.left + 62, y), "midleft")
+        ui.draw_text(surface, "POINTS - ENERGY - MULTIPLIER", C.TEXT_TINY, C.WHITE, (box.right - 16, y), "midright")
 
     def _page_2(self, surface, box):
         rows = [
             (IMG["fighter"], "FIGHTER", "DIVES AT YOU - LATER WAVES SHOOT"),
+            (IMG["ace"], "ACE", "FAST SPREAD SHOTS - DROPS POWER"),
             (IMG["drone"][0], "DRONE", "WEAVES IN FORMATIONS"),
-            (IMG["gunship"][0], "GUNSHIP", "HOVERS AND FIRES ROCKETS"),
+            (IMG["gunship"][0], "GUNSHIP", "FIRES ROCKETS - ESCAPES IF IGNORED"),
             (IMG["boss"][0], "DREADNOUGHT", "BOSS - THREE ATTACK PHASES"),
         ]
-        y = box.top + 60
+        y = box.top + 46
         for image, name, desc in rows:
             icon = self.icons.get(name)
             if icon is None:
-                icon = self.icons[name] = assets.fit_box(image, (50, 70))
+                icon = self.icons[name] = assets.fit_box(image, (50, 66))
             surface.blit(icon, icon.get_rect(center=(box.left + 40, y)))
             ui.draw_text(surface, name, C.TEXT_SMALL, C.HIGHLIGHT, (box.left + 80, y - 10), "midleft")
             ui.draw_text(surface, desc, C.TEXT_TINY, C.WHITE, (box.left + 80, y + 12), "midleft")
-            y += 95
+            y += 78
 
 
 # ------------------------------------------------------------------ credits ---
@@ -405,7 +413,7 @@ class PauseMenu(MenuScene):
             Button("SETTINGS", lambda: app.push(SettingsMenu(app, overlay=True)), "SOUND AND DISPLAY"),
             Button("HOW TO PLAY", lambda: app.push(HowToPlay(app, overlay=True)), "CONTROLS AND POWER-UPS"),
             Button("MAIN MENU", self.to_menu, "ABANDON THIS RUN"),
-            Button("QUIT GAME", app.quit, "CLOSE PLANE WAR"),
+            Button("QUIT GAME", self.quit_game, "CLOSE PLANE WAR"),
         ]
         super().__init__(app, items, top=250, spacing=42, overlay=True)
 
@@ -416,11 +424,16 @@ class PauseMenu(MenuScene):
             super().handle_event(event)
 
     def restart(self):
-        from game import GameScene
-        self.app.reset(GameScene(self.app, self.game.difficulty))
+        def go():
+            from game import GameScene
+            self.app.reset(GameScene(self.app, self.game.difficulty))
+        self.app.push(Confirm(self.app, "RESTART THIS RUN?", go))
 
     def to_menu(self):
         self.app.push(Confirm(self.app, "ABANDON THIS RUN?", lambda: self.app.reset(MainMenu(self.app))))
+
+    def quit_game(self):
+        self.app.push(Confirm(self.app, "QUIT PLANE WAR?", self.app.quit))
 
     def draw(self, surface):
         super().draw(surface)
@@ -431,16 +444,25 @@ class PauseMenu(MenuScene):
 # ---------------------------------------------------------------- game over ---
 
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-"
+SLOT_X = [C.WIDTH // 2 + (i - 1) * 46 for i in range(3)]     # the three initials
+SLOT_Y = 430
+SAVE_BUTTON = pygame.Rect(0, 0, 150, 34)
+SAVE_BUTTON.center = (C.WIDTH // 2, 512)
 
 
 class GameOver(MenuScene):
-    """Final score, arcade-style initials for a high score, then retry or leave."""
+    """Final score and stats, arcade-style initials for a high score, then retry or leave.
+
+    Initials: type letters, or use Up/Down to change the selected letter and
+    Left/Right to move. Backspace steps back. Enter (or the SAVE button) saves.
+    The mouse can click a letter, its arrows, or SAVE; the wheel changes a letter.
+    """
 
     def __init__(self, app, game):
         self.game = game
         self.entering = save.qualifies(app.scores, game.score)
         self.name = list("AAA")
-        self.cursor = 0
+        self.cursor = 0             # 0-2 = a letter, 3 = the SAVE button
         self.rank = -1
         items = [
             Button("RETRY", self.retry, "SAME DIFFICULTY - R ALSO WORKS"),
@@ -454,6 +476,21 @@ class GameOver(MenuScene):
         from game import GameScene
         self.app.reset(GameScene(self.app, self.game.difficulty))
 
+    # -- initials --
+    def _cycle(self, slot, step):
+        letter = LETTERS.index(self.name[slot])
+        self.name[slot] = LETTERS[(letter + step) % len(LETTERS)]
+        self.cursor = slot
+        assets.play("menu_move")
+
+    @staticmethod
+    def _slot_rects(i):
+        """(letter, up arrow, down arrow) click areas for initial i."""
+        x = SLOT_X[i]
+        return (pygame.Rect(x - 20, SLOT_Y - 20, 40, 40),
+                pygame.Rect(x - 16, SLOT_Y - 46, 32, 24),
+                pygame.Rect(x - 16, SLOT_Y + 22, 32, 24))
+
     def handle_event(self, event):
         if not self.entering:
             if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
@@ -461,29 +498,41 @@ class GameOver(MenuScene):
             elif not (event.type == pygame.KEYDOWN and event.key in ui.BACK):
                 self.menu.handle_event(event)
             return
-        if event.type != pygame.KEYDOWN:
-            return
-        key = event.key
-        letter = LETTERS.index(self.name[self.cursor])
-        if key in (pygame.K_UP, pygame.K_DOWN):
-            step = 1 if key == pygame.K_UP else -1
-            self.name[self.cursor] = LETTERS[(letter + step) % len(LETTERS)]
-            assets.play("menu_move")
+        if event.type == pygame.KEYDOWN:
+            self._key(event.key)
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if SAVE_BUTTON.collidepoint(event.pos):
+                self.submit()
+                return
+            for i in range(3):
+                letter, up, down = self._slot_rects(i)
+                if up.collidepoint(event.pos):
+                    self._cycle(i, 1)
+                elif down.collidepoint(event.pos):
+                    self._cycle(i, -1)
+                elif letter.collidepoint(event.pos):
+                    self.cursor = i
+        elif event.type == pygame.MOUSEWHEEL and event.y != 0 and self.cursor < 3:
+            self._cycle(self.cursor, 1 if event.y > 0 else -1)
+
+    def _key(self, key):
+        if key in ui.CONFIRM:
+            self.submit()
+        elif key == pygame.K_BACKSPACE:
+            self.cursor = max(0, self.cursor - 1)     # the next letter typed replaces this one
         elif key == pygame.K_LEFT:
             self.cursor = max(0, self.cursor - 1)
         elif key == pygame.K_RIGHT:
-            self.cursor = min(2, self.cursor + 1)
-        elif key == pygame.K_BACKSPACE:
-            self.cursor = max(0, self.cursor - 1)
-        elif key in ui.CONFIRM:
-            self.submit()
+            self.cursor = min(3, self.cursor + 1)
+        elif key in (pygame.K_UP, pygame.K_DOWN):
+            if self.cursor < 3:
+                self._cycle(self.cursor, 1 if key == pygame.K_UP else -1)
         else:
             char = pygame.key.name(key).upper()
-            if len(char) == 1 and char in LETTERS:
+            if len(char) == 1 and char in LETTERS and self.cursor < 3:
                 self.name[self.cursor] = char
+                self.cursor += 1                      # after the third letter: SAVE
                 assets.play("menu_move")
-                if self.cursor < 2:
-                    self.cursor += 1
 
     def submit(self):
         g = self.game
@@ -492,30 +541,38 @@ class GameOver(MenuScene):
         self.entering = False
         assets.play("menu_select")
 
+    # -- drawing --
     def draw(self, surface):
         ui.dim(surface, 175)
         g = self.game
-        ui.draw_text(surface, "GAME OVER", C.TEXT_TITLE, C.RED, (C.WIDTH // 2, 120))
-        ui.draw_text(surface, f"SCORE {g.score}", C.TEXT_MEDIUM, C.WHITE, (C.WIDTH // 2, 185))
+        ui.draw_text(surface, "GAME OVER", C.TEXT_TITLE, C.RED, (C.WIDTH // 2, 110))
+        ui.draw_text(surface, f"SCORE {g.score}", C.TEXT_MEDIUM, C.WHITE, (C.WIDTH // 2, 170))
         best = self.app.scores[0]["score"] if self.app.scores else 0
-        ui.draw_text(surface, f"BEST {max(best, g.score)}", C.TEXT_SMALL, C.GREY, (C.WIDTH // 2, 215))
-        stats = (("WAVE", g.wave), ("KILLS", g.kills), ("BEST COMBO", g.best_combo),
-                 ("ACCURACY", f"{g.accuracy} PCT"), ("TIME", f"{int(g.time_alive) // 60}M {int(g.time_alive) % 60}S"))
-        y = 255
+        ui.draw_text(surface, f"BEST {max(best, g.score)}", C.TEXT_SMALL, C.GREY, (C.WIDTH // 2, 198))
+        minutes, seconds = divmod(int(g.time_alive), 60)
+        stats = (("WAVE", g.wave), ("KILLS", g.kills), ("RINGS", g.rings_collected),
+                 ("BEST MULTIPLIER", f"X{g.best_multiplier:.1f}"), ("ACCURACY", f"{g.accuracy} PCT"),
+                 ("TIME", f"{minutes}M {seconds}S"))
+        y = 232
         for label, value in stats:
             ui.draw_text(surface, label, C.TEXT_TINY, C.GREY, (110, y), "midleft")
             ui.draw_text(surface, str(value), C.TEXT_TINY, C.WHITE, (340, y), "midright")
-            y += 20
-        if self.entering:
-            ui.draw_text(surface, "NEW HIGH SCORE", C.TEXT_MEDIUM, C.HIGHLIGHT, (C.WIDTH // 2, 380))
-            for i, ch in enumerate(self.name):
-                x = C.WIDTH // 2 + (i - 1) * 46
-                color = C.HIGHLIGHT if i == self.cursor else C.WHITE
-                ui.draw_text(surface, ch, C.TEXT_LARGE, color, (x, 430))
-                if i == self.cursor and int(self.time * 3) % 2 == 0:
-                    ui.arrow(surface, color, (x, 405), -2, 6)
-                    ui.arrow(surface, color, (x, 457), 2, 6)
-            ui.draw_text(surface, "TYPE OR UP DOWN - ENTER TO SAVE", C.TEXT_TINY, C.GREY, (C.WIDTH // 2, 490))
-        else:
+            y += 19
+        if not self.entering:
             self.menu.draw(surface)
             self.draw_hint(surface)
+            return
+        ui.draw_text(surface, "NEW HIGH SCORE", C.TEXT_MEDIUM, C.HIGHLIGHT, (C.WIDTH // 2, 365))
+        blink = int(self.time * 3) % 2 == 0
+        for i, ch in enumerate(self.name):
+            selected = i == self.cursor
+            color = C.HIGHLIGHT if selected else C.WHITE
+            ui.draw_text(surface, ch, C.TEXT_LARGE, color, (SLOT_X[i], SLOT_Y))
+            arrow_color = C.HIGHLIGHT if selected and blink else C.DARK_GREY
+            ui.arrow(surface, arrow_color, (SLOT_X[i], SLOT_Y - 34), -2, 6)
+            ui.arrow(surface, arrow_color, (SLOT_X[i], SLOT_Y + 34), 2, 6)
+        on_save = self.cursor == 3
+        ui.panel(surface, SAVE_BUTTON, 200, C.HIGHLIGHT if on_save else C.GREY)
+        ui.draw_text(surface, "SAVE", C.TEXT_SMALL, C.HIGHLIGHT if on_save else C.WHITE, SAVE_BUTTON.center)
+        ui.draw_text(surface, "TYPE YOUR INITIALS OR USE THE ARROW KEYS", C.TEXT_TINY, C.GREY, (C.WIDTH // 2, 556))
+        ui.draw_text(surface, "BACKSPACE FIXES A LETTER - ENTER SAVES", C.TEXT_TINY, C.GREY, (C.WIDTH // 2, 574))

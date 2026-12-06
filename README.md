@@ -28,7 +28,7 @@ current directory).
 | --- | --- |
 | `W` `A` `S` `D` or arrow keys | Fly |
 | `Shift` | Boost while moving (uses energy; energy refills once Shift is released) |
-| `X` or `B` | Drop a bomb (clears enemy shots and damages everything on screen) |
+| `X` or `B` | Drop a bomb: a shockwave that erases enemy shots and hits every enemy on screen |
 | `P` or `Esc` | Pause |
 | `F11` | Toggle fullscreen |
 | Menus | Arrow keys or `W`/`S` to move, `Enter`/`Space` to choose, `Left`/`Right` to change a setting, `Esc` to go back. The mouse works too (hover and left-click; scroll over a slider). |
@@ -37,25 +37,36 @@ Firing is automatic. The game pauses by itself if the window loses focus.
 
 ## How the game plays
 
-- **Waves**: each wave sends more and tougher enemies. Every 5th wave is a boss.
-- **Enemies**: *Fighters* dive at you (and shoot back from wave 3), *Drones*
-  weave in formations of five, *Gunships* hover and fire rockets, and the
-  *Dreadnought* boss has three attack phases.
-- **Power-ups** drop from destroyed enemies (gunships always drop one):
+- **Waves**: each wave sends more enemies, more formations and more of them
+  shooting back. Every 5th wave is a boss.
+- **Enemies**:
+  - *Fighters* dive at you; from wave 3 some fire an aimed shot as they pass.
+  - The red *Ace* sweeps across firing spreads. Catch it: it always drops a POWER upgrade.
+  - *Drones* weave in formations of five.
+  - *Gunships* hover and fire rockets, then escape if you don't destroy them in time.
+  - The *Dreadnought* boss has three attack phases. It can't be hurt while it flies in or while it changes phase.
+- **Score rings**: destroyed enemies burst into green rings. Each ring gives
+  points, a little boost energy, and raises your score multiplier (up to X5.0).
+  Rings fly to you when you're close, from twice as far while boosting. The
+  multiplier drains if you go 3 seconds without a ring, and halves when you're
+  hit (resets on Hard). Destroying a gunship, or the boss changing phase, turns
+  every enemy shot on screen into rings.
+- **Power-ups** drop from destroyed enemies. Gunships always drop one, your
+  10th kill always drops POWER, and drops lean toward what you need (more
+  POWER if your gun is behind, more REPAIR when you're hurt):
 
   | Pick-up | Effect |
   | --- | --- |
-  | P - Power | Weapon level up: single, double, triple spread, five-way spread |
-  | R - Rapid | Double fire rate for 8 s |
-  | S - Shield | Blocks all damage for 10 s |
-  | H - Repair | +30 health |
-  | E - Overdrive | Full energy and free boosting for 6 s |
-  | M - Missiles | Homing missiles for 10 s |
-  | B - Bomb | One more bomb (up to 3) |
+  | P - Power (orange) | Weapon level up. Each level adds streams without losing any, up to 6 streams at level 4 |
+  | R - Rapid (yellow) | Fire 1.5x faster for 8 s (stacks to 16 s) |
+  | M - Missiles (purple) | Homing missiles for 12 s (stacks to 24 s) |
+  | S - Shield (cyan) | Blocks all damage for 8 s |
+  | H - Repair (red) | +30 health |
+  | E - Overdrive (blue) | Full energy and free boosting for 6 s |
+  | B - Bomb (white) | One more bomb (up to 3) |
 
-- **Combo**: kill again within 2 seconds to keep a combo going; every 5 chained
-  kills raises the score multiplier (up to x5). Taking damage resets it.
-- **Difficulty**: Easy, Normal or Hard (Hard scores x1.5).
+- **Difficulty**: Easy (3 bombs, weaker enemies), Normal (2 bombs) or Hard
+  (1 bomb, tougher enemies, faster shots, scores x1.5).
 - **High scores**: the top 10 are saved with your initials.
 
 ## Settings and saves

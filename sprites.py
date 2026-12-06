@@ -1,4 +1,4 @@
-"""Everything that moves: the player, shots, enemies, power-ups and effects.
+"""Everything that moves: the player, shots, enemies, rings, power-ups and effects.
 
 Each sprite keeps a float position (self.pos = its centre) and copies it into
 self.rect every frame. Masks give pixel-perfect collisions.
@@ -18,20 +18,21 @@ _rotations = {}
 _flashes = {}
 
 
+def mask_of(surface, threshold=127):
+    """Collision mask for an image (pixels more opaque than threshold), built once."""
+    key = (surface, threshold)
+    m = _masks.get(key)
+    if m is None:
+        m = _masks[key] = pygame.mask.from_surface(surface, threshold)
+    return m
+
+
 def flash_of(image):
     """White silhouette of an image, shown for a moment when an enemy is hit."""
     out = _flashes.get(image)
     if out is None:
         out = _flashes[image] = assets.tint(image, C.WHITE)
     return out
-
-
-def mask_of(surface):
-    """Collision mask for an image, built once and reused."""
-    m = _masks.get(surface)
-    if m is None:
-        m = _masks[surface] = pygame.mask.from_surface(surface)
-    return m
 
 
 def rotated(image, degrees, step=10):
@@ -52,6 +53,14 @@ def heading_image(base, velocity):
 def touching(a, b):
     """Cheap rectangle test first, then a pixel-perfect mask test."""
     return a.rect.colliderect(b.rect) and pygame.sprite.collide_mask(a, b) is not None
+
+
+def touching_core(player, shot):
+    """Enemy shots only count when they reach the middle of the plane (fairer dodging)."""
+    if not player.rect.colliderect(shot.rect):
+        return False
+    offset = (shot.rect.x - player.rect.x, shot.rect.y - player.rect.y)
+    return player.core_mask.overlap(shot.mask, offset) is not None
 
 
 class Anim:
@@ -103,20 +112,33 @@ class Entity(pygame.sprite.Sprite):
 # ------------------------------------------------------------------- player ---
 
 class Player(Entity):
-    def __init__(self):
+    def __init__(self, bombs=2, invuln_time=1.0):
         super().__init__(IMG["player"], (C.WIDTH / 2, C.HEIGHT - 110))
         self.health = C.PLAYER_HEALTH
         self.energy = C.ENERGY_MAX
         self.weapon = 1
-        self.bombs = C.START_BOMBS
+        self.bombs = bombs
+        self.invuln_time = invuln_time
         # Seconds left on each timed power-up.
         self.rapid = self.shield = self.missiles = self.overdrive = 0.0
         self.invuln = 0.0
         self.boosting = False
+        # Enemy shots test against a shrunken copy of the plane, centred.
+        core = pygame.Surface(self.rect.size, pygame.SRCALPHA)
+        small = assets.scale(self.image, (self.rect.w * C.CORE_HITBOX, self.rect.h * C.CORE_HITBOX))
+        core.blit(small, small.get_rect(center=core.get_rect().center))
+        self.core_mask = pygame.mask.from_surface(core)
 
     def update(self, dt, keys):
         dx = (keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT])
         dy = (keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP])
+        half_w, half_h = self.rect.width / 2, self.rect.height / 2
+        # Pushing into a screen edge isn't movement: no diagonal slowdown while
+        # sliding along an edge, and no boost drain while pinned against one.
+        if (dx < 0 and self.pos.x <= half_w) or (dx > 0 and self.pos.x >= C.WIDTH - half_w):
+            dx = 0
+        if (dy < 0 and self.pos.y <= half_h) or (dy > 0 and self.pos.y >= C.HEIGHT - half_h):
+            dy = 0
         shift = keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT]
 
         speed = C.PLAYER_SPEED
@@ -132,11 +154,8 @@ class Player(Entity):
         if dx and dy:
             speed *= 0.7071   # diagonal moves aren't faster than straight ones
 
-        self.pos.x += dx * speed * dt
-        self.pos.y += dy * speed * dt
-        half_w, half_h = self.rect.width / 2, self.rect.height / 2
-        self.pos.x = max(half_w, min(C.WIDTH - half_w, self.pos.x))
-        self.pos.y = max(half_h, min(C.HEIGHT - half_h, self.pos.y))
+        self.pos.x = max(half_w, min(C.WIDTH - half_w, self.pos.x + dx * speed * dt))
+        self.pos.y = max(half_h, min(C.HEIGHT - half_h, self.pos.y + dy * speed * dt))
         self.sync()
 
         self.rapid = max(0.0, self.rapid - dt)
@@ -144,6 +163,11 @@ class Player(Entity):
         self.missiles = max(0.0, self.missiles - dt)
         self.overdrive = max(0.0, self.overdrive - dt)
         self.invuln = max(0.0, self.invuln - dt)
+
+    @property
+    def magnet_boost(self):
+        """Rings are pulled from twice as far while boosting or in overdrive."""
+        return self.boosting or self.overdrive > 0
 
     @property
     def visible(self):
@@ -158,17 +182,8 @@ class Player(Entity):
             self.invuln = 0.25
             return "shield"
         self.health = max(0, self.health - amount)
-        self.invuln = C.INVULN_TIME
+        self.invuln = self.invuln_time
         return "dead" if self.health <= 0 else "hurt"
-
-    def gun_pattern(self):
-        """(x offset, angle in degrees) for each bullet at the current weapon level."""
-        return {
-            1: [(0, 0)],
-            2: [(-8, 0), (8, 0)],
-            3: [(0, 0), (-6, -8), (6, 8)],
-            4: [(-6, 0), (6, 0), (-10, -9), (10, 9), (0, 0)],
-        }[self.weapon]
 
 
 # -------------------------------------------------------------- player shots ---
@@ -205,11 +220,11 @@ class Bullet(Entity):
 
 
 class Missile(Entity):
-    """Homing rocket fired by the MISSILE power-up."""
+    """Homing rocket fired by the MISSILE power-up (a blue-tinted copy of the enemy rocket)."""
 
     def __init__(self, pos, side):
         self.vel = pygame.Vector2(side * 0.5, -1).normalize() * C.MISSILE_SPEED
-        super().__init__(heading_image(IMG["rocket"], self.vel), pos)
+        super().__init__(heading_image(IMG["missile"], self.vel), pos)
         self.life = 3.0
         self.target = None
         self.damage = C.MISSILE_DAMAGE
@@ -224,7 +239,7 @@ class Missile(Entity):
             limit = math.degrees(C.MISSILE_TURN) * dt
             self.vel.rotate_ip(max(-limit, min(limit, turn)))
         self.pos += self.vel * dt
-        self.set_image(heading_image(IMG["rocket"], self.vel))
+        self.set_image(heading_image(IMG["missile"], self.vel))
         particles.trail(self.pos - self.vel.normalize() * 10)
         self.life -= dt
         if self.life <= 0 or self.offscreen():
@@ -234,10 +249,12 @@ class Missile(Entity):
 # --------------------------------------------------------------- enemy shots ---
 
 class EnemyShot(Entity):
-    """A glowing orb fired by enemies."""
+    """A glowing orb fired by enemies. Only its bright core can hit you, not the glow."""
 
     def __init__(self, pos, vel, damage, image=None):
         super().__init__(image or IMG["orb"], pos)
+        if image is None:
+            self.mask = mask_of(self.image, 200)
         self.vel = pygame.Vector2(vel)
         self.damage = damage
 
@@ -263,9 +280,11 @@ class Rocket(EnemyShot):
 # ------------------------------------------------------------------ enemies ---
 
 class Enemy(Entity):
-    """Base class: hit points, a white hit-flash and score/drop values."""
+    """Base class: hit points, a white hit-flash, score, rings and drops."""
     score = 0
-    drop = 0.0
+    rings = 0
+    drop = 0.0              # chance of a random power-up (1.0 = always)
+    guaranteed = None       # a power-up kind this enemy always drops
     size = "small"          # explosion size when destroyed
 
     def __init__(self, image, pos, hp):
@@ -273,9 +292,16 @@ class Enemy(Entity):
         self.hp = self.max_hp = hp
         self.flash = 0.0            # >0 while the white hit-flash shows
         self.flash_cooldown = 0.0   # so constant fire flickers instead of staying white
+        self.escaped = False        # left the screen without being destroyed
+
+    @property
+    def invulnerable(self):
+        return False
 
     def damage(self, amount):
         """Returns True when this hit destroys the enemy."""
+        if self.invulnerable:
+            return False
         self.hp -= amount
         if self.flash_cooldown <= 0:
             self.flash = 0.05
@@ -286,17 +312,23 @@ class Enemy(Entity):
         self.flash = max(0.0, self.flash - dt)
         self.flash_cooldown = max(0.0, self.flash_cooldown - dt)
 
+    def leave(self):
+        """Gone off-screen: no score, rings or drops."""
+        self.escaped = True
+        self.kill()
+
 
 class Fighter(Enemy):
-    """HENRY.png - dives straight down, drifting a little; later waves shoot back."""
+    """HENRY.png - dives straight down; later waves fire one aimed shot per pass."""
     score = C.FIGHTER["score"]
+    rings = C.FIGHTER["rings"]
     drop = C.FIGHTER["drop"]
 
     def __init__(self, x, hp, shoots):
         super().__init__(IMG["fighter"], (x, -30), hp)
         lo, hi = C.FIGHTER["speed"]
         self.vel = pygame.Vector2(random.uniform(-30, 30), random.uniform(lo, hi))
-        self.fire_timer = random.uniform(0.6, 1.4) * C.FIGHTER["fire_every"] if shoots else None
+        self.fire_y = random.uniform(100, 320) if shoots else None
 
     def update(self, dt, game):
         self.tick_flash(dt)
@@ -304,19 +336,46 @@ class Fighter(Enemy):
         if not 20 < self.pos.x < C.WIDTH - 20:
             self.vel.x = -self.vel.x
             self.pos.x = max(20, min(C.WIDTH - 20, self.pos.x))
-        if self.fire_timer is not None:
-            self.fire_timer -= dt
-            if self.fire_timer <= 0 and self.pos.y < C.HEIGHT * 0.6:
-                self.fire_timer = C.FIGHTER["fire_every"]
-                game.fire_orbs(self.pos + (0, 20), aimed=True)
+        if self.fire_y is not None and self.pos.y >= self.fire_y:
+            self.fire_y = None
+            game.fire_orbs(self.pos + (0, 20), aimed=True)
         self.sync()
         if self.rect.top > C.HEIGHT:
-            self.kill()
+            self.leave()
+
+
+class Ace(Enemy):
+    """A red HENRY that sweeps across the screen firing spreads. Always drops POWER."""
+    score = C.ACE["score"]
+    rings = C.ACE["rings"]
+    guaranteed = "power"
+
+    def __init__(self, hp, from_left):
+        self.direction = 1 if from_left else -1
+        super().__init__(IMG["ace"], (-40 if from_left else C.WIDTH + 40, 60), hp)
+        self.time = 0.0
+        self.fire_timer = 0.8
+
+    def update(self, dt, game):
+        self.tick_flash(dt)
+        self.time += dt
+        t = min(1.0, self.time / C.ACE["cross_time"])
+        travel = (C.WIDTH + 80) * t
+        self.pos.x = -40 + travel if self.direction > 0 else C.WIDTH + 40 - travel
+        self.pos.y = 60 + 180 * math.sin(math.pi * t)
+        self.fire_timer -= dt
+        if self.fire_timer <= 0 and 0 < self.pos.x < C.WIDTH:
+            self.fire_timer = C.ACE["fire_every"]
+            game.fire_orbs(self.pos + (0, 22), count=3, spread=15, aimed=True)
+        self.sync()
+        if t >= 1.0:
+            self.leave()
 
 
 class Drone(Enemy):
     """Propeller pod from enemy.png - weaves side to side in formations."""
     score = C.DRONE["score"]
+    rings = C.DRONE["rings"]
     drop = C.DRONE["drop"]
 
     def __init__(self, x, y, hp, phase):
@@ -333,13 +392,15 @@ class Drone(Enemy):
         self.pos.x = self.base_x + C.DRONE["sway"] * math.sin(self.time * C.DRONE["sway_speed"] + self.phase)
         self.set_image(self.anim.update(dt))
         if self.rect.top > C.HEIGHT:
-            self.kill()
+            self.leave()
 
 
 class Gunship(Enemy):
-    """Armoured airship from enemy.png - hovers, strafes and fires rockets."""
+    """Armoured airship from enemy.png - hovers, fires rockets, then escapes upward
+    if it isn't destroyed in time. Always drops a power-up."""
     score = C.GUNSHIP["score"]
-    drop = C.GUNSHIP["drop"]
+    rings = C.GUNSHIP["rings"]
+    drop = 1.0
     size = "large"
 
     def __init__(self, x, hp):
@@ -347,8 +408,9 @@ class Gunship(Enemy):
         self.anim = Anim(IMG["gunship"], 0.1)
         self.state = "enter"
         self.time = 0.0
-        self.rocket_timer = 1.0
-        self.spread_timer = 1.8
+        self.rocket_timer = 1.2
+        self.spread_timer = 2.0
+        self.smoke_timer = 0.0
         self.start_x = x
 
     def update(self, dt, game):
@@ -360,8 +422,7 @@ class Gunship(Enemy):
                 self.state = "hover"
         elif self.state == "hover":
             self.time += dt
-            self.pos.x = self.start_x + 70 * math.sin(self.time * 0.9)
-            self.pos.x = max(40, min(C.WIDTH - 40, self.pos.x))
+            self.pos.x = max(40, min(C.WIDTH - 40, self.start_x + 70 * math.sin(self.time * 0.9)))
             self.rocket_timer -= dt
             self.spread_timer -= dt
             if self.rocket_timer <= 0:
@@ -373,26 +434,40 @@ class Gunship(Enemy):
             if self.time >= g["hover_time"]:
                 self.state = "leave"
         else:
-            self.pos.y += g["speed"] * 1.6 * dt
+            self.pos.y -= 120 * dt
         self.set_image(self.anim.update(dt))
-        if self.rect.top > C.HEIGHT:
-            self.kill()
+        if self.hp < self.max_hp / 2:
+            self.smoke_timer -= dt
+            if self.smoke_timer <= 0:
+                self.smoke_timer = 0.4
+                game.smoke(self)
+        if self.state == "leave" and self.rect.bottom < 0:
+            self.leave()
 
 
 class Boss(Enemy):
-    """The Dreadnought: a giant airship with three attack phases."""
+    """The Dreadnought: a giant airship with three attack phases. It can't be hurt
+    while flying in, or during the short break when it changes phase."""
     score = C.BOSS["score"]
-    drop = 1.0
+    rings = C.BOSS["death_rings"]
     size = "boss"
 
     def __init__(self, hp):
         super().__init__(IMG["boss"][0], (C.WIDTH / 2, -140), hp)
         self.anim = Anim(IMG["boss"], 0.09)
         self.entering = True
-        self.time = 0.0
+        self.angle = 0.0          # sweep position; integrated so speed changes don't jump
+        self.break_timer = 0.0
+        self.last_phase = 1
+        self.ring_damage = 0.0    # damage dealt since the last HP ring dropped
+        self.smoke_timer = 0.0
         self.timers = {"rockets": 2.0, "spread": 1.2, "ring": 3.0, "stream": 2.5}
         self.stream_left = 0.0
         self.stream_timer = 0.0
+
+    @property
+    def invulnerable(self):
+        return self.entering or self.break_timer > 0
 
     @property
     def phase(self):
@@ -405,12 +480,25 @@ class Boss(Enemy):
         if self.entering:
             self.pos.y += 60 * dt
             if self.pos.y >= C.BOSS["y"]:
+                self.pos.y = C.BOSS["y"]
                 self.entering = False
             self.sync()
             return
-        self.time += dt
-        sweep = (0.6, 0.85, 1.15)[self.phase - 1]
-        self.pos.x = C.WIDTH / 2 + (C.WIDTH / 2 - 70) * math.sin(self.time * sweep)
+        if self.phase > self.last_phase:
+            self.last_phase = self.phase
+            self.break_timer = C.BOSS["break_time"]
+            game.boss_phase_break(self)
+        if self.hp < self.max_hp / 2:
+            self.smoke_timer -= dt
+            if self.smoke_timer <= 0:
+                self.smoke_timer = 0.3
+                game.smoke(self)
+        if self.break_timer > 0:
+            self.break_timer -= dt          # holds still and doesn't attack
+            return
+
+        self.angle += (0.6, 0.85, 1.15)[self.phase - 1] * dt
+        self.pos.x = C.WIDTH / 2 + (C.WIDTH / 2 - 70) * math.sin(self.angle)
         self.sync()
 
         t = self.timers
@@ -439,22 +527,51 @@ class Boss(Enemy):
                     game.fire_orbs(muzzle, aimed=True)
 
 
+# -------------------------------------------------------------- score rings ---
+
+class Ring(Entity):
+    """Green score ring (from enemy.png). Pops out of kills and flies to you when close."""
+
+    def __init__(self, pos, burst=True):
+        frames = IMG["ring"]
+        super().__init__(frames[0], pos)
+        self.anim = Anim(frames, 0.08)
+        self.anim.index = random.randrange(len(frames))
+        angle = random.uniform(0, math.tau)
+        speed = random.uniform(40, 130) if burst else random.uniform(0, 30)
+        self.vel = pygame.Vector2(math.cos(angle) * speed, math.sin(angle) * speed - 60)
+
+    def update(self, dt, player):
+        pulled = False
+        if player is not None:
+            to_player = player.pos - self.pos
+            reach = C.RING_MAGNET * (2 if player.magnet_boost else 1)
+            if 1 < to_player.length_squared() < reach * reach:
+                self.vel = to_player.normalize() * 520
+                pulled = True
+        if not pulled:
+            self.vel.x *= max(0.0, 1 - 2 * dt)                   # drag
+            self.vel.y = min(120.0, self.vel.y + 300 * dt)       # gravity, capped fall speed
+        self.pos += self.vel * dt
+        self.pos.x = max(10, min(C.WIDTH - 10, self.pos.x))
+        self.set_image(self.anim.update(dt))
+        if self.rect.top > C.HEIGHT:
+            self.kill()
+
+
 # ---------------------------------------------------------------- power-ups ---
-# kind: (letter, colour, name shown in HUD/menus, description, drop weight)
+# Colour rule: a capsule is the colour of the HUD bar or timer it fills.
+# Green is kept for score rings and magenta for enemy shots.
 POWERUPS = {
-    "power":   ("P", C.ORANGE, "POWER", "WEAPON LEVEL UP", 26),
-    "rapid":   ("R", C.RED, "RAPID", "DOUBLE FIRE RATE", 15),
-    "shield":  ("S", C.GREEN, "SHIELD", "BLOCKS ALL DAMAGE", 13),
-    "heal":    ("H", (240, 90, 160), "REPAIR", "RESTORES HEALTH", 16),
-    "energy":  ("E", C.BLUE, "OVERDRIVE", "REFILL AND FREE BOOST", 10),
-    "missile": ("M", C.PURPLE, "MISSILES", "HOMING ROCKETS", 12),
-    "bomb":    ("B", C.HIGHLIGHT, "BOMB", "PRESS X TO DETONATE", 8),
+    "power":   dict(letter="P", color=C.ORANGE, name="POWER", desc="WEAPON LEVEL UP", weight=20),
+    "rapid":   dict(letter="R", color=C.HIGHLIGHT, name="RAPID", desc="FASTER FIRE FOR 8S", weight=14),
+    "missile": dict(letter="M", color=C.PURPLE, name="MISSILES", desc="HOMING ROCKETS FOR 12S", weight=12),
+    "shield":  dict(letter="S", color=C.CYAN, name="SHIELD", desc="BLOCKS ALL DAMAGE FOR 8S", weight=12),
+    "heal":    dict(letter="H", color=C.RED, name="REPAIR", desc="RESTORES 30 HEALTH", weight=16),
+    "energy":  dict(letter="E", color=C.BLUE, name="OVERDRIVE", desc="FREE BOOST FOR 6S", weight=8),
+    "bomb":    dict(letter="B", color=(235, 235, 245), ink=(40, 40, 60), name="BOMB",
+                    desc="X TO DETONATE", weight=10),
 }
-
-
-def random_powerup():
-    kinds = list(POWERUPS)
-    return random.choices(kinds, weights=[POWERUPS[k][4] for k in kinds])[0]
 
 
 class PowerUp(Entity):
@@ -466,13 +583,13 @@ class PowerUp(Entity):
 
     def update(self, dt, player):
         self.time += dt
-        to_player = player.pos - self.pos
-        if to_player.length_squared() < C.POWERUP_MAGNET ** 2:
-            self.pos += to_player.normalize() * 320 * dt if to_player.length_squared() > 1 else to_player
+        to_player = player.pos - self.pos if player is not None else None
+        if to_player is not None and 1 < to_player.length_squared() < C.POWERUP_MAGNET ** 2:
+            self.pos += to_player.normalize() * min(320 * dt, to_player.length())
             self.base_x = self.pos.x
         else:
             self.pos.y += C.POWERUP_SPEED * dt
-            self.pos.x = self.base_x + 14 * math.sin(self.time * 2.5)
+            self.pos.x = max(20, min(C.WIDTH - 20, self.base_x + 12 * math.sin(self.time * 3)))
         self.sync()
         if self.rect.top > C.HEIGHT:
             self.kill()
@@ -503,11 +620,13 @@ class Effect(pygame.sprite.Sprite):
 
 class Particles:
     """Cheap sparks and smoke: plain lists instead of sprites."""
+    LIMIT = 400
 
     def __init__(self):
         self.items = []     # [x, y, vx, vy, life, max_life, colour, size]
 
     def burst(self, pos, color, count=12, speed=160, life=0.45, size=3):
+        count = min(count, self.LIMIT - len(self.items))
         for _ in range(count):
             angle = random.uniform(0, math.tau)
             s = random.uniform(0.3, 1.0) * speed
@@ -515,7 +634,7 @@ class Particles:
             self.items.append([pos[0], pos[1], math.cos(angle) * s, math.sin(angle) * s, t, t, color, size])
 
     def trail(self, pos):
-        if len(self.items) < 400:
+        if len(self.items) < self.LIMIT:
             self.items.append([pos[0], pos[1], random.uniform(-15, 15), random.uniform(20, 50),
                                0.35, 0.35, (170, 170, 170), 3])
 
@@ -526,7 +645,8 @@ class Particles:
             p[4] -= dt
         self.items = [p for p in self.items if p[4] > 0]
 
-    def draw(self, surface):
+    def draw(self, surface, offset=(0, 0)):
+        ox, oy = offset
         for x, y, _, _, life, max_life, color, size in self.items:
             s = max(1, round(size * life / max_life))
-            surface.fill(color, (round(x) - s // 2, round(y) - s // 2, s, s))
+            surface.fill(color, (round(x) + ox - s // 2, round(y) + oy - s // 2, s, s))
