@@ -296,6 +296,13 @@ def load_all():
 
     IMG["player"] = fit_width(_image_or_placeholder(
         "plane.png", lambda: placeholder_box((50, 58), (60, 90, 200), "YOU")), C.PLAYER_WIDTH)
+    # The plane's poses: (moving sideways, moving up/down) -> image. Sideways squeezes
+    # it narrower and up/down shorter, like the original game.
+    pw, ph = IMG["player"].get_size()
+    IMG["player_poses"] = {
+        (side, vert): IMG["player"] if not (side or vert) else
+        scale(IMG["player"], (pw * (C.PLAYER_BANK if side else 1), ph * (C.PLAYER_PITCH if vert else 1)))
+        for side in (False, True) for vert in (False, True)}
     IMG["fighter"] = fit_width(_image_or_placeholder(
         "HENRY.png", lambda: placeholder_box((56, 46), (90, 90, 120), "FIGHTER")), C.FIGHTER["width"])
     IMG["ace"] = add_color(fit_width(IMG["fighter"], C.ACE["width"]), (110, 0, 0))   # the red ace

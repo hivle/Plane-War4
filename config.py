@@ -32,6 +32,10 @@ TEXT_TITLE = 40
 
 # --- Player --------------------------------------------------------------------
 PLAYER_WIDTH = 50
+# From the original game: the plane narrows while moving left/right (banking) and
+# shortens while moving up/down. Same proportions as the original 43 and 45 out of 50.
+PLAYER_BANK = 43 / 50
+PLAYER_PITCH = 45 / 50
 PLAYER_SPEED = 400           # px/s
 BOOST_MULT = 1.5             # Shift speed multiplier (600 px/s)
 ENERGY_MAX = 100

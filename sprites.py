@@ -113,6 +113,14 @@ class Entity(pygame.sprite.Sprite):
 
 # ------------------------------------------------------------------- player ---
 
+def _core_mask(image):
+    """Mask of a shrunken, centred copy of the plane: enemy shots must reach its middle."""
+    core = pygame.Surface(image.get_size(), pygame.SRCALPHA)
+    small = assets.scale(image, (image.get_width() * C.CORE_HITBOX, image.get_height() * C.CORE_HITBOX))
+    core.blit(small, small.get_rect(center=core.get_rect().center))
+    return pygame.mask.from_surface(core)
+
+
 class Player(Entity):
     def __init__(self, bombs=2, invuln_time=1.0):
         super().__init__(IMG["player"], (C.WIDTH / 2, C.HEIGHT - 110))
@@ -125,15 +133,18 @@ class Player(Entity):
         self.rapid = self.shield = self.missiles = self.overdrive = 0.0
         self.invuln = 0.0
         self.boosting = False
-        # Enemy shots test against a shrunken copy of the plane, centred.
-        core = pygame.Surface(self.rect.size, pygame.SRCALPHA)
-        small = assets.scale(self.image, (self.rect.w * C.CORE_HITBOX, self.rect.h * C.CORE_HITBOX))
-        core.blit(small, small.get_rect(center=core.get_rect().center))
-        self.core_mask = pygame.mask.from_surface(core)
+        # Each pose (see assets: narrower when moving sideways, shorter when moving up or
+        # down) with its "core" mask: enemy shots test against a shrunken, centred copy.
+        self.poses = {key: (image, _core_mask(image)) for key, image in IMG["player_poses"].items()}
+        self.core_mask = self.poses[(False, False)][1]
 
     def update(self, dt, keys):
         dx = (keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT])
         dy = (keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP])
+        image, core = self.poses[(dx != 0, dy != 0)]
+        if image is not self.image:
+            self.set_image(image)
+            self.core_mask = core
         half_w, half_h = self.rect.width / 2, self.rect.height / 2
         # Pushing into a screen edge isn't movement: no diagonal slowdown while
         # sliding along an edge, and no boost drain while pinned against one.
