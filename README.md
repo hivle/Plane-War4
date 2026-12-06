@@ -85,7 +85,7 @@ Firing is automatic. The game pauses by itself if the window loses focus.
   | --- | --- |
   | P - Power (orange) | Weapon level up. Each level adds streams without losing any, up to 6 streams at level 4 |
   | R - Rapid (yellow) | Fire 1.5x faster for 8 s (stacks to 16 s) |
-  | M - Missiles (purple) | Homing missiles for 12 s (stacks to 24 s) |
+  | M - Missiles (purple) | Homing fireballs for 12 s (stacks to 24 s) |
   | S - Shield (cyan) | Blocks all damage for 8 s |
   | H - Repair (red) | +30 health |
   | E - Overdrive (blue) | Full energy and free boosting for 6 s |

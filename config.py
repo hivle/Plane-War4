@@ -56,7 +56,6 @@ FIRE_INTERVAL = 0.1          # 10 volleys per second
 RAPID_FIRE_MULT = 0.67       # interval multiplier while RAPID is active (x1.5 fire rate)
 BULLET_SPEED = 800           # clearly faster than the boosted plane (600)
 BULLET_DAMAGE = 1
-BULLET_SPIN_TIME = 0.04      # seconds per frame of the spinning fireball (a full turn every 0.16 s)
 # (x offset from the nose, angle in degrees) for each stream. Every level fires
 # everything the level before it did, so damage never goes down when you level up.
 WEAPON_PATTERNS = {
@@ -68,6 +67,7 @@ WEAPON_PATTERNS = {
 MAX_WEAPON_LEVEL = 4
 MISSILE_INTERVAL = 0.55      # seconds between homing-missile pairs
 MISSILE_SPEED = 520
+FIREBALL_SPIN_TIME = 0.06    # seconds per frame of the homing fireball's swirl
 MISSILE_TURN = 5.0           # radians per second
 MISSILE_DAMAGE = 3
 

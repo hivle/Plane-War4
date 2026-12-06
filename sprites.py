@@ -202,42 +202,46 @@ class Player(Entity):
 # -------------------------------------------------------------- player shots ---
 
 class Bullet(Entity):
-    """The player's spinning fireball."""
+    """The player's bolt: a fast streak that bursts into a small fireball where it lands."""
 
     def __init__(self, x, y, angle=0):
-        frames = IMG["bullet"]
-        super().__init__(frames[0], (x, y))
-        # Spawn with the bullet's bottom at the plane's nose (pos is the centre).
-        self.rect.midbottom = (round(x), round(y))
-        self.pos.update(self.rect.center)
         rad = math.radians(angle)
         self.vel = pygame.Vector2(math.sin(rad), -math.cos(rad)) * C.BULLET_SPEED
-        self.anim = Anim(frames, C.BULLET_SPIN_TIME)
+        super().__init__(rotated(IMG["shot"], -angle, step=1), (x, y))   # art points up
+        # Spawn with the bolt's bottom at the plane's nose (pos is the centre).
+        self.rect.midbottom = (round(x), round(y))
+        self.pos.update(self.rect.center)
         self.damage = C.BULLET_DAMAGE
-        self.exploding = False
+        self.anim = None            # the impact burst, once it has hit something
+
+    @property
+    def exploding(self):
+        return self.anim is not None
 
     def explode(self):
-        self.exploding = True
         self.anim = Anim(IMG["bullet_hit"], 0.05, loop=False)
 
     def update(self, dt):
-        if not self.exploding:
-            self.pos += self.vel * dt
-        image = self.anim.update(dt)
-        if self.exploding and self.anim.done:
-            self.kill()
+        if self.exploding:
+            image = self.anim.update(dt)
+            if self.anim.done:
+                self.kill()
+            else:
+                self.set_image(image)
             return
-        self.set_image(image)
+        self.pos += self.vel * dt
+        self.sync()
         if self.offscreen(10):
             self.kill()
 
 
 class Missile(Entity):
-    """Homing rocket fired by the MISSILE power-up (a blue-tinted copy of the enemy rocket)."""
+    """Homing fireball fired by the MISSILE power-up: slow enough to watch it swirl."""
 
     def __init__(self, pos, side):
         self.vel = pygame.Vector2(side * 0.5, -1).normalize() * C.MISSILE_SPEED
-        super().__init__(heading_image(IMG["missile"], self.vel), pos)
+        self.anim = Anim(IMG["fireball"], C.FIREBALL_SPIN_TIME)
+        super().__init__(self.anim.frames[0], pos)
         self.life = 3.0
         self.target = None
         self.damage = C.MISSILE_DAMAGE
@@ -252,7 +256,7 @@ class Missile(Entity):
             limit = math.degrees(C.MISSILE_TURN) * dt
             self.vel.rotate_ip(max(-limit, min(limit, turn)))
         self.pos += self.vel * dt
-        self.set_image(heading_image(IMG["missile"], self.vel))
+        self.set_image(self.anim.update(dt))
         particles.trail(self.pos - self.vel.normalize() * 10)
         self.life -= dt
         if self.life <= 0 or self.offscreen():
@@ -686,7 +690,7 @@ class Ring(Entity):
 POWERUPS = {
     "power":   dict(letter="P", color=C.ORANGE, name="POWER", desc="WEAPON LEVEL UP", weight=20),
     "rapid":   dict(letter="R", color=C.HIGHLIGHT, name="RAPID", desc="FASTER FIRE FOR 8S", weight=14),
-    "missile": dict(letter="M", color=C.PURPLE, name="MISSILES", desc="HOMING ROCKETS FOR 12S", weight=12),
+    "missile": dict(letter="M", color=C.PURPLE, name="MISSILES", desc="HOMING FIREBALLS FOR 12S", weight=12),
     "shield":  dict(letter="S", color=C.CYAN, name="SHIELD", desc="BLOCKS ALL DAMAGE FOR 8S", weight=12),
     "heal":    dict(letter="H", color=C.RED, name="REPAIR", desc="RESTORES 30 HEALTH", weight=16),
     "energy":  dict(letter="E", color=C.BLUE, name="OVERDRIVE", desc="FREE BOOST FOR 6S", weight=8),

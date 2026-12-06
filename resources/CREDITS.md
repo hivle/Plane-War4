@@ -15,6 +15,7 @@ project and are not covered by this file.
 | `sprites/powerup_heal.png` | <https://kenney.nl/assets/space-shooter-redux> | Kenney | CC0 | powerupRed badge + drawn cross |
 | `sprites/powerup_energy.png` | <https://kenney.nl/assets/space-shooter-redux> | Kenney | CC0 | powerupBlue badge + drawn bolt |
 | `sprites/powerup_bomb.png` | <https://kenney.nl/assets/space-shooter-redux> | Kenney | CC0 | powerupBlue badge recoloured silver + drawn bomb |
+| `sprites/shot.png` | <https://kenney.nl/assets/pixel-shmup> | Kenney | CC0 | tile_0000 bolt, slimmed, tail shaded orange, scaled 2x |
 | `sprites/enemy_bullet.png` | (made for this game) | Plane War contributors | CC0 | glow orb drawn with pygame, 20x20 |
 | `sprites/shield.png` | <https://kenney.nl/assets/space-shooter-redux> | Kenney | CC0 | Effects/shield3 joined with a rotated copy into a closed bubble, tinted cyan, 72x76 |
 | `sprites/boss2.png` | <https://opengameart.org/content/top-down-planes-sprites-pack> | Unlucky Studio (Sujit Yadav) | CC0 | B-17 Type-2, rotated nose-down, 130 px wide |

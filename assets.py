@@ -307,11 +307,16 @@ def load_all():
         "HENRY.png", lambda: placeholder_box((56, 46), (90, 90, 120), "FIGHTER")), C.FIGHTER["width"])
     IMG["ace"] = add_color(fit_width(IMG["fighter"], C.ACE["width"]), (110, 0, 0))   # the red ace
 
-    # Player bullet: 7 frames in one row - 4 spinning travel frames, then 3 impact frames.
+    # Player shot: a fast bolt (nose up), so it reads at speed without any animation.
+    IMG["shot"] = _image_or_placeholder("sprites/shot.png", lambda: placeholder_box((8, 26), (255, 170, 30), ""))
+    # Fireball sheet: 7 frames in one row - 4 spinning frames (the homing fireballs, drawn
+    # big and slow enough to see the swirl), then 3 impact frames (where a bolt lands).
     row = _image_or_placeholder("sprites/bullet.png", lambda: placeholder_box((168, 20), (255, 140, 0), ""))
     fw = row.get_width() // 7
-    frames = [scale(row.subsurface((i * fw, 0, fw, row.get_height())), (30, 25)) for i in range(7)]
-    IMG["bullet"], IMG["bullet_hit"] = frames[:4], frames[4:]
+    cells = [row.subsurface((i * fw, 0, fw, row.get_height())) for i in range(7)]
+    swirl = cells[0].get_bounding_rect().unionall([f.get_bounding_rect() for f in cells[1:4]])
+    IMG["fireball"] = [fit_width(f.subsurface(swirl), 30) for f in cells[:4]]   # cropped to the flame
+    IMG["bullet_hit"] = [scale(f, (30, 25)) for f in cells[4:]]
 
     IMG["explosion"] = [scale(f, (72, 72)) for f in grid_frames(_image_or_placeholder(
         "explosion.png", lambda: placeholder_box((256, 256), (255, 130, 30), "BOOM")), 4, 4)]
@@ -338,7 +343,6 @@ def load_all():
             frames = [fit_width(art, boss["width"])]
         IMG["boss_" + key] = frames
     IMG["rocket"] = scale(_sheet_part(sheet, ROCKET_RECT, "R"), (27, 12))   # nose points right
-    IMG["missile"] = add_color(IMG["rocket"], (0, 70, 130))     # your homing missiles: blue
     # Green score ring, spinning like a coin (the frames squeeze it sideways).
     ring = scale(_sheet_part(sheet, RING_RECT, "O"), (18, 30))
     IMG["ring"] = [outlined(pad(scale(ring, (w, 30)), (18, 30)), (15, 35, 15)) for w in (18, 14, 8, 2, 8, 14)]
