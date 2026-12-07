@@ -56,12 +56,6 @@ FIRE_INTERVAL = 0.1          # 10 volleys per second
 RAPID_FIRE_MULT = 0.67       # interval multiplier while RAPID is active (x1.5 fire rate)
 BULLET_SPEED = 800           # clearly faster than the boosted plane (600)
 BULLET_DAMAGE = 1
-FIREBALL_EVERY = 12          # every 12th volley (1.2 s) a wave of spinning fireballs leaves both wings
-FIREBALL_COUNT = {1: 2, 2: 3, 3: 4, 4: 5}   # fireballs per wing in each wave, by weapon level
-FIREBALL_FAN = (15, 75)      # each wing's fan: degrees away from straight up, inner to outer
-FIREBALL_SPEED = 55          # they float away very slowly (a bolt does 800), so you can watch them spin
-FIREBALL_DAMAGE = 0.5        # there are a lot of them, so each does half a bolt's damage
-FIREBALL_SPIN_TIME = 0.09    # seconds per frame of the fireball's swirl
 # (x offset from the nose, angle in degrees) for each stream. Every level fires
 # everything the level before it did, so damage never goes down when you level up.
 WEAPON_PATTERNS = {
@@ -115,10 +109,16 @@ FIGHTER = dict(hp=8, speed=(170, 230), score=100, rings=2, drop=0.03, width=56)
 ACE = dict(hp=14, score=500, rings=3, width=56, cross_time=4.5, fire_every=1.4)
 DRONE = dict(hp=3, speed=160, score=60, rings=1, drop=0.03, width=32, sway=60, sway_speed=2.6)
 GUNSHIP = dict(hp=60, speed=90, score=1500, rings=6, width=58, hover_y=130, hover_time=10.0,
-               rocket_every=2.2, spread_every=2.6)
+               rocket_every=2.2, spread_every=2.6, fireball_every=3.5)
 # Shared by every boss: where it stops after flying in, the invulnerable pause
 # between phases, and the rings it drops.
 BOSS = dict(y=150, break_time=1.5, phase_rings=8, death_rings=20, score=20000)
+# Every boss also breathes waves of slow, spinning fireballs from both wings (Gunships
+# and the Ace fire smaller ones). They fan
+# out downward and hang in the air, so the longer the fight, the less room you have.
+# count and every are per phase (1, 2, 3); count is per wing.
+BOSS_FIREBALLS = dict(speed=70, fan=(15, 75), count=(3, 4, 5), every=(3.0, 2.6, 2.2), first=2.5)
+FIREBALL_SPIN_TIME = 0.09    # seconds per frame of a fireball's swirl
 # One boss per stage. The Dreadnought is always the original airship from
 # enemy.png (art=None). The others use resources/sprites/boss2.png and boss3.png,
 # or a tinted airship if those files are missing.

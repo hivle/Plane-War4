@@ -60,6 +60,10 @@ Firing is automatic. The game pauses by itself if the window loses focus.
   | 2 | Coastline | **Carrier**: launches drone squadrons |
   | 3 | Night Front | **Warlord**: spiral bullet storms and homing rockets |
 
+  Every boss also breathes waves of slow, spinning fireballs from both wings. They
+  hang in the air and the waves grow each phase, so the fight gets more crowded
+  the longer it lasts.
+
   A stage is 4 waves and then its boss (the HUD shows e.g. STAGE 2-3). After
   stage 3 the run loops back to stage 1 with tougher enemies. Beating a boss
   unlocks its next stage on the SELECT STAGE screen, so you can start there.
@@ -67,9 +71,9 @@ Firing is automatic. The game pauses by itself if the window loses focus.
   shooting back.
 - **Enemies**:
   - *Fighters* dive at you; from wave 3 some fire an aimed shot as they pass.
-  - The red *Ace* sweeps across firing spreads. Catch it: it always drops a POWER upgrade.
+  - The red *Ace* sweeps across firing spreads and trailing slow fireballs. Catch it: it always drops a POWER upgrade.
   - *Drones* weave in formations of five.
-  - *Gunships* hover and fire rockets, then escape if you don't destroy them in time.
+  - *Gunships* hover and fire rockets and slow fireballs, then escape if you don't destroy them in time.
   - Every boss has three attack phases. It can't be hurt while it flies in or while it changes phase.
 - **Score rings**: destroyed enemies burst into green rings. Each ring gives
   points, a little boost energy, and raises your score multiplier (up to X5.0).
@@ -83,7 +87,7 @@ Firing is automatic. The game pauses by itself if the window loses focus.
 
   | Pick-up | Effect |
   | --- | --- |
-  | P - Power (orange) | Weapon level up. Each level adds streams without losing any, up to 6 streams at level 4, and more spinning fireballs to the slow wave that floats out from both wings (4 to 10) |
+  | P - Power (orange) | Weapon level up. Each level adds streams without losing any, up to 6 streams at level 4 |
   | R - Rapid (yellow) | Fire 1.5x faster for 8 s (stacks to 16 s) |
   | M - Missiles (purple) | Homing missiles for 12 s (stacks to 24 s) |
   | S - Shield (cyan) | Blocks all damage for 8 s |

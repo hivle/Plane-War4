@@ -8,7 +8,7 @@ import config as C
 import ui
 from assets import IMG
 from scenes import Scene, PauseMenu, GameOver
-from sprites import (Player, Bullet, FireBullet, Missile, EnemyShot, Rocket, Fighter, Ace, Drone, Gunship, Boss,
+from sprites import (Player, Bullet, Missile, EnemyShot, Fireball, Rocket, Fighter, Ace, Drone, Gunship, Boss,
                      BOSS_TYPES, Ring, PowerUp, POWERUPS, Effect, Particles, touching, touching_core, flash_of)
 
 SCREEN = pygame.Rect(0, 0, C.WIDTH, C.HEIGHT)
@@ -67,7 +67,6 @@ class GameScene(Scene):
         self.ring_step_timer = 0.0
         self.time_alive = 0.0
         self.fire_timer = self.missile_timer = self.hit_sound_timer = self.bomb_lockout = 0.0
-        self.volleys = 0            # counts player volleys (every few, a fireball joins in)
         self.hitstop = self.shake = self.flash = self.hurt_flash = self.muzzle = 0.0
         self.shockwave = None                     # [centre, radius, enemies already hit]
         self.bg_y = 0.0
@@ -251,16 +250,6 @@ class GameScene(Scene):
             for dx, angle in C.WEAPON_PATTERNS[p.weapon]:
                 self.bullets.add(Bullet(p.pos.x + dx, p.rect.top + 8, angle))
                 self.shots_fired += 1
-            # Every few volleys a slow wave of fireballs fans out from each wing:
-            # more of them per weapon level.
-            self.volleys += 1
-            if self.volleys % C.FIREBALL_EVERY == 0:
-                count = C.FIREBALL_COUNT[p.weapon]
-                inner, outer = C.FIREBALL_FAN
-                for side, wing_x in ((-1, p.rect.left + 6), (1, p.rect.right - 6)):
-                    for i in range(count):
-                        angle = inner + (outer - inner) * (i / (count - 1) if count > 1 else 0.5)
-                        self.bullets.add(FireBullet(wing_x, p.rect.centery + 8, side * angle))
             self.muzzle = 0.04
             assets.play("shoot")
         if p.missiles > 0:
@@ -308,6 +297,21 @@ class GameScene(Scene):
         speed = C.ENEMY_BULLET_SPEED * 0.75 * self.shot_speed
         for i in range(arms):
             self.shots.add(EnemyShot(pos, pygame.Vector2(speed, 0).rotate(angle + i * 360 / arms), C.ORB_DAMAGE))
+        self.enemy_sound("enemy_shoot")
+
+    def fire_fireballs(self, unit, count):
+        """A wave of slow fireballs: `count` fanning down and outward from each wing of `unit`."""
+        if self.dead_timer is not None:
+            return
+        f = C.BOSS_FIREBALLS
+        speed = f["speed"] * self.shot_speed
+        inner, outer = f["fan"]
+        for side in (-1, 1):
+            wing = unit.pos + (side * unit.rect.width * 0.4, unit.rect.height * 0.15)
+            for i in range(count):
+                off = inner + (outer - inner) * (i / (count - 1) if count > 1 else 0.5)
+                # 90 degrees is straight down; a positive offset swings toward that wing's side
+                self.shots.add(Fireball(wing, pygame.Vector2(speed, 0).rotate(90 - side * off), C.ORB_DAMAGE))
         self.enemy_sound("enemy_shoot")
 
     def fire_rocket(self, pos, homing=0.0):
@@ -368,7 +372,7 @@ class GameScene(Scene):
             target = next((e for e in enemies if e.alive()), None)
             if target is not None and not bullet.exploding:
                 bullet.explode()
-                self.shots_hit += bullet.aimed      # the fanned fireballs don't count for accuracy
+                self.shots_hit += 1
                 self.hurt_enemy(target, bullet.damage)
 
         hits = pygame.sprite.groupcollide(self.missiles, self.enemies, True, False, touching)

@@ -203,12 +203,11 @@ class Player(Entity):
 
 class Bullet(Entity):
     """The player's bolt: a fast streak that bursts into a small fireball where it lands."""
-    aimed = True        # counts toward the accuracy shown on the results screen
 
-    def __init__(self, x, y, angle=0, image=None, speed=C.BULLET_SPEED):
+    def __init__(self, x, y, angle=0):
         rad = math.radians(angle)
-        self.vel = pygame.Vector2(math.sin(rad), -math.cos(rad)) * speed
-        super().__init__(image or rotated(IMG["shot"], -angle, step=1), (x, y))   # bolt art points up
+        self.vel = pygame.Vector2(math.sin(rad), -math.cos(rad)) * C.BULLET_SPEED
+        super().__init__(rotated(IMG["shot"], -angle, step=1), (x, y))   # art points up
         # Spawn with the bolt's bottom at the plane's nose (pos is the centre).
         self.rect.midbottom = (round(x), round(y))
         self.pos.update(self.rect.center)
@@ -234,23 +233,6 @@ class Bullet(Entity):
         self.sync()
         if self.offscreen(10):
             self.kill()
-
-
-class FireBullet(Bullet):
-    """The spinning fireball that floats away from the wings in waves, slow enough to see it swirl."""
-    aimed = False
-
-    def __init__(self, x, y, angle=0):
-        # Each one starts at its own point in the swirl and spins at its own pace.
-        self.spin = Anim(IMG["fireball"], C.FIREBALL_SPIN_TIME * random.uniform(0.75, 1.3))
-        self.spin.index = random.randrange(len(self.spin.frames))
-        super().__init__(x, y, angle, self.spin.frames[self.spin.index], C.FIREBALL_SPEED)
-        self.damage = C.FIREBALL_DAMAGE
-
-    def update(self, dt):
-        if not self.exploding:
-            self.set_image(self.spin.update(dt))
-        super().update(dt)
 
 
 class Missile(Entity):
@@ -297,6 +279,20 @@ class EnemyShot(Entity):
         self.sync()
         if self.offscreen(20):
             self.kill()
+
+
+class Fireball(EnemyShot):
+    """The slow, spinning fireball that bosses, Gunships and the Ace leave drifting. Each one starts at its own point in the swirl
+    and spins at its own pace, so a wave of them doesn't turn in step."""
+
+    def __init__(self, pos, vel, damage):
+        self.spin = Anim(IMG["fireball"], C.FIREBALL_SPIN_TIME * random.uniform(0.75, 1.3))
+        self.spin.index = random.randrange(len(self.spin.frames))
+        super().__init__(pos, vel, damage, self.spin.frames[self.spin.index])
+
+    def update(self, dt, particles=None, target=None):
+        self.set_image(self.spin.update(dt))
+        super().update(dt)
 
 
 class Rocket(EnemyShot):
@@ -410,6 +406,7 @@ class Ace(Enemy):
         if self.fire_timer <= 0 and 0 < self.pos.x < C.WIDTH:
             self.fire_timer = C.ACE["fire_every"]
             game.fire_orbs(self.pos + (0, 22), count=3, spread=15, aimed=True)
+            game.fire_fireballs(self, 1)       # and leaves a slow fireball drifting off each wing
         self.sync()
         if t >= 1.0:
             self.leave()
@@ -453,6 +450,7 @@ class Gunship(Enemy):
         self.time = 0.0
         self.rocket_timer = 1.2
         self.spread_timer = 2.0
+        self.fireball_timer = 3.0
         self.smoke_timer = 0.0
         self.start_x = x
 
@@ -474,6 +472,10 @@ class Gunship(Enemy):
             if self.spread_timer <= 0:
                 self.spread_timer = g["spread_every"]
                 game.fire_orbs(self.pos + (0, 50), count=3, spread=24)
+            self.fireball_timer -= dt
+            if self.fireball_timer <= 0:
+                self.fireball_timer = g["fireball_every"]
+                game.fire_fireballs(self, 2)
             if self.time >= g["hover_time"]:
                 self.state = "leave"
         else:
@@ -491,7 +493,8 @@ class Gunship(Enemy):
 class Boss(Enemy):
     """What every stage boss shares: it flies in (can't be hurt yet), has three phases
     separated by short invulnerable breaks, drops a ring for every 2% of health lost
-    (in game.py) and smokes when badly damaged. Subclasses add move() and attack()."""
+    (in game.py), smokes when badly damaged and breathes waves of slow fireballs from
+    both wings. Subclasses add move() and attack()."""
     key = "dreadnought"
     score = C.BOSS["score"]
     rings = C.BOSS["death_rings"]
@@ -508,6 +511,7 @@ class Boss(Enemy):
         self.last_phase = 1
         self.ring_damage = 0.0    # damage dealt since the last HP ring dropped
         self.smoke_timer = 0.0
+        self.fireball_timer = C.BOSS_FIREBALLS["first"]
         self.timers = {}
 
     @property
@@ -555,6 +559,11 @@ class Boss(Enemy):
         for key in self.timers:
             self.timers[key] -= dt
         self.attack(dt, game)
+        # Every boss: a wave of slow fireballs from both wings, bigger and more often each phase.
+        self.fireball_timer -= dt
+        if self.fireball_timer <= 0:
+            self.fireball_timer = C.BOSS_FIREBALLS["every"][self.phase - 1]
+            game.fire_fireballs(self, C.BOSS_FIREBALLS["count"][self.phase - 1])
 
     def move(self, dt):
         self.angle += (0.6, 0.85, 1.15)[self.phase - 1] * dt

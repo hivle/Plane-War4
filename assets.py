@@ -309,8 +309,8 @@ def load_all():
 
     # Player shot: a fast bolt (nose up), so it reads at speed without any animation.
     IMG["shot"] = _image_or_placeholder("sprites/shot.png", lambda: placeholder_box((8, 26), (255, 170, 30), ""))
-    # Fireball sheet: 7 frames in one row - 4 spinning frames (the fireball that
-    # flies with your bolts), then 3 impact frames (where one of your bolts lands).
+    # Fireball sheet: 7 frames in one row - 4 spinning frames (the slow fireballs
+    # every boss breathes from its wings), then 3 impact frames (where one of your bolts lands).
     row = _image_or_placeholder("sprites/bullet.png", lambda: placeholder_box((168, 20), (255, 140, 0), ""))
     fw = row.get_width() // 7
     cells = [row.subsurface((i * fw, 0, fw, row.get_height())) for i in range(7)]
