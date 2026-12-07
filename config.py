@@ -56,10 +56,10 @@ FIRE_INTERVAL = 0.1          # 10 volleys per second
 RAPID_FIRE_MULT = 0.67       # interval multiplier while RAPID is active (x1.5 fire rate)
 BULLET_SPEED = 800           # clearly faster than the boosted plane (600)
 BULLET_DAMAGE = 1
-FIREBALL_EVERY = 8           # every 8th volley (0.8 s) also fires a wave of spinning fireballs
-FIREBALL_COUNT = {1: 3, 2: 5, 3: 7, 4: 9}   # fireballs per wave, by weapon level
-FIREBALL_SPREAD = 8          # degrees between neighbours: the wave fans out like a boss's spread
-FIREBALL_SPEED = 120         # they drift up slowly (a bolt does 800), so you can watch them spin
+FIREBALL_EVERY = 12          # every 12th volley (1.2 s) a wave of spinning fireballs leaves both wings
+FIREBALL_COUNT = {1: 2, 2: 3, 3: 4, 4: 5}   # fireballs per wing in each wave, by weapon level
+FIREBALL_FAN = (15, 75)      # each wing's fan: degrees away from straight up, inner to outer
+FIREBALL_SPEED = 55          # they float away very slowly (a bolt does 800), so you can watch them spin
 FIREBALL_DAMAGE = 0.5        # there are a lot of them, so each does half a bolt's damage
 FIREBALL_SPIN_TIME = 0.09    # seconds per frame of the fireball's swirl
 # (x offset from the nose, angle in degrees) for each stream. Every level fires

@@ -237,7 +237,7 @@ class Bullet(Entity):
 
 
 class FireBullet(Bullet):
-    """The spinning fireball that drifts up in waves behind the bolts, slow enough to see it swirl."""
+    """The spinning fireball that floats away from the wings in waves, slow enough to see it swirl."""
     aimed = False
 
     def __init__(self, x, y, angle=0):

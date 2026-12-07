@@ -251,13 +251,16 @@ class GameScene(Scene):
             for dx, angle in C.WEAPON_PATTERNS[p.weapon]:
                 self.bullets.add(Bullet(p.pos.x + dx, p.rect.top + 8, angle))
                 self.shots_fired += 1
-            # Every few volleys a slow wave of fireballs joins the bolts: more of them per weapon level.
+            # Every few volleys a slow wave of fireballs fans out from each wing:
+            # more of them per weapon level.
             self.volleys += 1
             if self.volleys % C.FIREBALL_EVERY == 0:
                 count = C.FIREBALL_COUNT[p.weapon]
-                for i in range(count):
-                    angle = (i - (count - 1) / 2) * C.FIREBALL_SPREAD
-                    self.bullets.add(FireBullet(p.pos.x, p.rect.top + 8, angle))
+                inner, outer = C.FIREBALL_FAN
+                for side, wing_x in ((-1, p.rect.left + 6), (1, p.rect.right - 6)):
+                    for i in range(count):
+                        angle = inner + (outer - inner) * (i / (count - 1) if count > 1 else 0.5)
+                        self.bullets.add(FireBullet(wing_x, p.rect.centery + 8, side * angle))
             self.muzzle = 0.04
             assets.play("shoot")
         if p.missiles > 0:
