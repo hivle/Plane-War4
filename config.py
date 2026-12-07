@@ -56,16 +56,11 @@ FIRE_INTERVAL = 0.1          # 10 volleys per second
 RAPID_FIRE_MULT = 0.67       # interval multiplier while RAPID is active (x1.5 fire rate)
 BULLET_SPEED = 800           # clearly faster than the boosted plane (600)
 BULLET_DAMAGE = 1
-FIREBALL_EVERY = 3           # every 3rd volley also fires a burst of spinning fireballs
-# The burst grows with the weapon level: (x offset, angle in degrees) per fireball.
-FIREBALL_PATTERNS = {
-    1: [(0, 0)],
-    2: [(-10, -4), (10, 4)],
-    3: [(0, 0), (-14, -8), (14, 8)],
-    4: [(-8, -3), (8, 3), (-20, -11), (20, 11)],
-}
-FIREBALL_SPEED = 640         # a little slower than the bolts so the swirl shows (boosted plane: 600)
-FIREBALL_DAMAGE = 1
+FIREBALL_EVERY = 4           # every 4th volley also fires a wave of spinning fireballs
+FIREBALL_COUNT = {1: 3, 2: 5, 3: 7, 4: 9}   # fireballs per wave, by weapon level
+FIREBALL_SPREAD = 8          # degrees between neighbours: the wave fans out like a boss's spread
+FIREBALL_SPEED = 280         # slow, like a boss's shots (a bolt does 800), so the swirl shows
+FIREBALL_DAMAGE = 0.5        # there are a lot of them, so each does half a bolt's damage
 FIREBALL_SPIN_TIME = 0.06    # seconds per frame of the fireball's swirl
 # (x offset from the nose, angle in degrees) for each stream. Every level fires
 # everything the level before it did, so damage never goes down when you level up.

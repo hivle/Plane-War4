@@ -251,12 +251,13 @@ class GameScene(Scene):
             for dx, angle in C.WEAPON_PATTERNS[p.weapon]:
                 self.bullets.add(Bullet(p.pos.x + dx, p.rect.top + 8, angle))
                 self.shots_fired += 1
-            # Every few volleys a burst of fireballs joins the bolts: one per weapon level.
+            # Every few volleys a slow wave of fireballs joins the bolts: more of them per weapon level.
             self.volleys += 1
             if self.volleys % C.FIREBALL_EVERY == 0:
-                for dx, angle in C.FIREBALL_PATTERNS[p.weapon]:
-                    self.bullets.add(FireBullet(p.pos.x + dx, p.rect.top + 8, angle))
-                    self.shots_fired += 1
+                count = C.FIREBALL_COUNT[p.weapon]
+                for i in range(count):
+                    angle = (i - (count - 1) / 2) * C.FIREBALL_SPREAD
+                    self.bullets.add(FireBullet(p.pos.x, p.rect.top + 8, angle))
             self.muzzle = 0.04
             assets.play("shoot")
         if p.missiles > 0:
@@ -364,7 +365,7 @@ class GameScene(Scene):
             target = next((e for e in enemies if e.alive()), None)
             if target is not None and not bullet.exploding:
                 bullet.explode()
-                self.shots_hit += 1
+                self.shots_hit += bullet.aimed      # the fanned fireballs don't count for accuracy
                 self.hurt_enemy(target, bullet.damage)
 
         hits = pygame.sprite.groupcollide(self.missiles, self.enemies, True, False, touching)

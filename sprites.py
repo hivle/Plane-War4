@@ -203,6 +203,7 @@ class Player(Entity):
 
 class Bullet(Entity):
     """The player's bolt: a fast streak that bursts into a small fireball where it lands."""
+    aimed = True        # counts toward the accuracy shown on the results screen
 
     def __init__(self, x, y, angle=0, image=None, speed=C.BULLET_SPEED):
         rad = math.radians(angle)
@@ -236,7 +237,8 @@ class Bullet(Entity):
 
 
 class FireBullet(Bullet):
-    """The spinning fireball that flies with the bolts: a little slower, so its swirl shows."""
+    """The spinning fireball that drifts up in waves behind the bolts, slow enough to see it swirl."""
+    aimed = False
 
     def __init__(self, x, y, angle=0):
         # Each one starts at its own point in the swirl and spins at its own pace.

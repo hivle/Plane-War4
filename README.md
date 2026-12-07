@@ -83,7 +83,7 @@ Firing is automatic. The game pauses by itself if the window loses focus.
 
   | Pick-up | Effect |
   | --- | --- |
-  | P - Power (orange) | Weapon level up. Each level adds streams without losing any, up to 6 streams at level 4, and one more spinning fireball to the burst that flies with them (1 to 4) |
+  | P - Power (orange) | Weapon level up. Each level adds streams without losing any, up to 6 streams at level 4, and two more spinning fireballs to the slow wave that fans out behind them (3 to 9) |
   | R - Rapid (yellow) | Fire 1.5x faster for 8 s (stacks to 16 s) |
   | M - Missiles (purple) | Homing missiles for 12 s (stacks to 24 s) |
   | S - Shield (cyan) | Blocks all damage for 8 s |
