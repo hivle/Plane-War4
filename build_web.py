@@ -36,7 +36,7 @@ def version() -> str:
 
 OUT = os.path.join(BUILD, f'plane_war_{version()}')
 # pygbag starts the game from main.py
-CODE = ['main.py', 'assets.py', 'config.py', 'game.py', 'save.py', 'scenes.py', 'sprites.py', 'ui.py']
+CODE = ['main.py', 'assets.py', 'config.py', 'game.py', 'live.py', 'save.py', 'scenes.py', 'sprites.py', 'ui.py']
 # Left out of the web version: browsers can't play .mp3 through pygame, and
 # the Street Fighter track isn't ours to publish. Stage 1 uses stage2.ogg there.
 SKIP = shutil.ignore_patterns('*.mp3', 'ASSETS.md')

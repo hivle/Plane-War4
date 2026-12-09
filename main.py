@@ -48,7 +48,10 @@ class App:
         self.click_guard = 0    # ignore mouse clicks until this time (ms)
 
         from scenes import MainMenu   # imported here: scenes need assets loaded first
-        self.push(MainMenu(self))
+        import live
+        self.live = live
+        if not live.resume(self):     # web only: carry on a run from another tab
+            self.push(MainMenu(self))
 
     # -- scene stack --
     @property
@@ -154,6 +157,7 @@ class App:
             self.running = False
             return
         self.top.update(dt)
+        self.live.autosave(self, dt)
         self.draw()
         pygame.display.flip()
 

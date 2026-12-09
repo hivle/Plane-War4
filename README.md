@@ -128,5 +128,6 @@ scenes.py    # Menus: main menu, difficulty, settings, high scores, how to play,
              # credits, pause, game over
 ui.py        # Text drawing and the keyboard/mouse menu widgets
 save.py      # Settings and high scores (JSON)
+live.py      # Web only: carries a run over when the games site opens it in a new tab
 resources/   # Images, font, music (see resources/ASSETS.md)
 ```
