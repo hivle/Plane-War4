@@ -14,3 +14,7 @@ save_data.json.tmp
 
 # Web build output (python build_web.py)
 build_web/
+
+# Desktop build output (PyInstaller)
+build/
+dist/
