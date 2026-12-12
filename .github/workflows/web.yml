@@ -43,7 +43,6 @@ jobs:
           ls -la dist dist/assets
           test -f dist/index.html
           ls dist/assets/index-*.js           # versioned game file, so browsers fetch the new one
-          test ! -e "dist/sound/Street Fighter - Guile Stage.mp3"   # not ours to publish
 
       # A wrong address under this game shows the main site's "not found" page.
       - name: Add the not-found page

@@ -14,8 +14,8 @@ function buildId(): string {
   }
 }
 
-/** Files in resources/ that must not be published: the Street Fighter track isn't
- *  ours to share, and ASSETS.md is a note for people editing the art. */
+/** Files in resources/ that aren't part of the game: ASSETS.md is a note for people
+ *  editing the art. */
 function leaveOut(paths: string[]): Plugin {
   return {
     name: 'leave-out',
@@ -30,5 +30,5 @@ export default defineConfig({
   publicDir: 'resources',       // art, sound and the font are served as they are
   define: { __BUILD__: JSON.stringify(buildId()) },
   build: { outDir: 'dist', chunkSizeWarningLimit: 2000 },
-  plugins: [leaveOut(['sound/Street Fighter - Guile Stage.mp3', 'ASSETS.md'])],
+  plugins: [leaveOut(['ASSETS.md'])],
 });

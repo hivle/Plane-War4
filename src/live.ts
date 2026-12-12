@@ -28,7 +28,7 @@ const LIVE_KEY = 'plane-war-live';
 const RESUME_KEY = 'resume:';       // + the page's path; the site stores Date.now() there
 const RESUME_WINDOW_MS = 60_000;    // a resume note older than this is ignored
 const SAVE_EVERY = 1.0;             // seconds between snapshots
-const VERSION = 2;                  // 1 was the pygame build's layout
+const VERSION = 2;                  // 1 was the original Python version's layout
 
 type Data = Record<string, unknown>;
 type Fields = Record<string, unknown>;

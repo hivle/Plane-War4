@@ -1,56 +1,29 @@
 # Plane War
 
-A vertical-scrolling arcade shooter built in Python with Pygame. It started as
-a Grade 10 CS project and has grown into a full arcade game: waves of enemies,
-a three-phase boss, power-ups, combos, high scores and a complete menu system.
+A vertical-scrolling arcade shooter that runs in the browser. It started as a
+Grade 10 CS project in Python and has grown into a full arcade game: three
+stages, waves of enemies, three-phase bosses, power-ups, score combos, high
+scores and a complete menu system.
 
-## Play in your browser
+**Play it: https://hivle.github.io/plane-war/** (no download, nothing to install)
 
-**https://hivle.github.io/plane-war/** (no download, nothing to install).
+It is written in TypeScript, using [Phaser](https://phaser.io/) for drawing,
+sound and input and [Vite](https://vite.dev/) to build.
 
-The browser version is a rewrite of the game in TypeScript, in `src/`, using
-[Phaser](https://phaser.io/) for drawing, sound and input and
-[Vite](https://vite.dev/) to build. It is a straight port of the Python game
-below: same stages, enemies, bosses, numbers and art, with sprites and hitboxes
-that match the pygame version pixel for pixel. It is rebuilt and published
-automatically on every update to `main` (see `.github/workflows/web.yml`).
+## Run it on your own computer
+
+You need [Node.js](https://nodejs.org/) 20 or newer.
 
 ```
-npm install        # once (needs Node.js 20 or newer)
-npm run dev        # play it at the address it prints, reloads as you edit
+npm install        # once
+npm run dev        # play it at the address it prints; reloads as you edit
 npm run build      # make the website in dist/
+npm run check      # check the code for type errors
 ```
 
-Where things are: `src/config.ts` holds every tuning number, `src/game.ts` the
-waves, collisions and scoring, `src/entities.ts` the player, enemies and bosses,
-`src/screens.ts` the menus, and `src/assets.ts` the list of art and sound files.
-
-Differences from the desktop version: settings and high scores are kept in
-your browser, there's no Quit or Fullscreen option, stage 1 plays the stage 2
-music, and a run in progress carries over if the games site reopens the game in
-a new tab. Not done yet: touch controls for phones.
-
-The rest of this page describes the original Python desktop game, which is
-still here and still runs. A change to how the game plays has to be made in
-both until the Python version is retired.
-
-## Requirements
-
-- Python 3.8+
-- pygame 2 (tested with 2.6.1)
-
-```
-pip install pygame
-```
-
-## Run
-
-```
-python main.py
-```
-
-It works from any folder (asset paths are relative to the code, not the
-current directory).
+The website is rebuilt and published automatically on every update to `main`
+(see `.github/workflows/web.yml`). `dist/` is a complete static site: it needs
+no server beyond something that hosts files.
 
 ## Controls
 
@@ -60,14 +33,14 @@ current directory).
 | `Shift` | Boost while moving (uses energy; energy refills once Shift is released) |
 | `X` or `B` | Drop a bomb: a shockwave that erases enemy shots and hits every enemy on screen |
 | `P` or `Esc` | Pause |
-| `F11` | Toggle fullscreen |
 | Menus | Arrow keys or `W`/`S` to move, `Enter`/`Space` to choose, `Left`/`Right` to change a setting, `Esc` to go back. The mouse works too (hover and left-click; scroll over a slider). |
 
-Firing is automatic. The game pauses by itself if the window loses focus.
+Firing is automatic. The game pauses by itself if the tab or window loses
+focus. There are no touch controls yet, so it needs a keyboard to fly.
 
 ## How the game plays
 
-- **Stages**: three stages, each with its own map, music and boss:
+- **Stages**: three stages, each with its own map and boss:
 
   | Stage | Map | Boss |
   | --- | --- | --- |
@@ -102,13 +75,13 @@ Firing is automatic. The game pauses by itself if the window loses focus.
 
   | Pick-up | Effect |
   | --- | --- |
-  | P - Power (orange) | Weapon level up. Each level adds streams without losing any, up to 6 streams at level 4 |
-  | R - Rapid (yellow) | Fire 1.5x faster for 8 s (stacks to 16 s) |
-  | M - Missiles (purple) | Homing missiles for 12 s (stacks to 24 s) |
-  | S - Shield (cyan) | Blocks all damage for 8 s |
-  | H - Repair (red) | +30 health |
-  | E - Overdrive (blue) | Full energy and free boosting for 6 s |
-  | B - Bomb (white) | One more bomb (up to 3) |
+  | Power (orange) | Weapon level up. Each level adds streams without losing any, up to 6 streams at level 4 |
+  | Rapid (yellow) | Fire 1.5x faster for 8 s (stacks to 16 s) |
+  | Missiles (purple) | Homing missiles for 12 s (stacks to 24 s) |
+  | Shield (cyan) | Blocks all damage for 8 s |
+  | Repair (red) | +30 health |
+  | Overdrive (blue) | Full energy and free boosting for 6 s |
+  | Bomb (white) | One more bomb (up to 3) |
 
 - **Difficulty**: Easy (3 bombs, weaker enemies), Normal (2 bombs) or Hard
   (1 bomb, tougher enemies, faster shots, scores x1.5).
@@ -117,32 +90,50 @@ Firing is automatic. The game pauses by itself if the window loses focus.
 ## Settings and saves
 
 The Settings menu (main menu or pause menu) has music on/off, music and sound
-effect volume, screen shake, an FPS counter, fullscreen, the default difficulty
-and a high-score reset. Settings and high scores are saved to `save_data.json`
-next to the game.
+effect volume, screen shake, an FPS counter, the default difficulty and a
+high-score reset.
+
+Settings, high scores and unlocked stages are kept in your browser's storage,
+so they belong to that browser on that device. Clearing the site's data erases
+them.
+
+A run in progress is also saved about once a second. If the games site reopens
+the game in a new tab, the run carries on there, paused.
 
 ## Art, sound and music
 
-The pick-ups, shield, enemy bullets, stage 2 and 3 maps and bosses, extra
-music and sound effects are free CC0 assets from Kenney and OpenGameArt; see
+The pick-ups, shield, enemy bullets, stage 2 and 3 maps and bosses, music and
+sound effects are free CC0 assets from Kenney and OpenGameArt; see
 [`resources/CREDITS.md`](resources/CREDITS.md).
-[`resources/ASSETS.md`](resources/ASSETS.md) lists every file the game looks
-for. To swap one, drop in a file with the same name. If a file is missing,
-the game draws a labelled placeholder or synthesizes the sound instead, so it
-always runs.
+[`resources/ASSETS.md`](resources/ASSETS.md) lists every file the game loads.
+To swap one, drop in a file with the same name.
 
 ## Project layout
 
 ```
-main.py      # Entry point: window, scene stack, main loop
-config.py    # Every tuning number (speeds, hp, timers, difficulty) in one place
-assets.py    # Loading images/sounds, sprite-sheet slicing, placeholders, synthesized sounds
-sprites.py   # Player, shots, enemies, boss, power-ups, explosions, particles
-game.py      # The game scene: waves, collisions, scoring, HUD
-scenes.py    # Menus: main menu, difficulty, settings, high scores, how to play,
-             # credits, pause, game over
-ui.py        # Text drawing and the keyboard/mouse menu widgets
-save.py      # Settings and high scores (JSON)
-live.py      # Web only: carries a run over when the games site opens it in a new tab
-resources/   # Images, font, music (see resources/ASSETS.md)
+index.html        # The web page the game runs in
+src/
+  main.ts         # Entry point: starts Phaser, loading bar, input, the game loop
+  config.ts       # Every tuning number (speeds, hp, timers, difficulty) in one place
+  app.ts          # The stack of screens; only the top one gets input and updates
+  game.ts         # The game screen: waves, collisions, scoring, HUD
+  entities.ts     # Player, shots, enemies, bosses, rings, power-ups, explosions
+  screens.ts      # Menus: main menu, difficulty, stage select, settings, high scores,
+                  # how to play, credits, pause, game over
+  ui.ts           # The keyboard/mouse menu and its items
+  painter.ts      # Drawing: images, text and shapes, redrawn every frame
+  gfx.ts          # Preparing pictures (cut, scale, turn, tint) and pixel-perfect hit masks
+  assets.ts       # The list of art and sound files, sound effects and music
+  save.ts         # Settings and high scores (browser storage)
+  live.ts         # Carries a run over when the games site opens it in a new tab
+resources/        # Images, font, music and sound effects (see resources/ASSETS.md)
 ```
+
+To rebalance the game, `src/config.ts` is the only file you need.
+
+## History
+
+The game was first written in Python with pygame. That version was retired
+when the game moved to the browser; the TypeScript code is a straight port of
+it, with sprites and hitboxes that match it pixel for pixel. The Python code is
+still in this repository's history.

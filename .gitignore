@@ -1,23 +1,8 @@
-# Python bytecode
-__pycache__/
-*.pyc
-*.pyo
-
 # OS junk
 Thumbs.db
 desktop.ini
 .DS_Store
 
-# Local save data (settings + high scores)
-save_data.json
-save_data.json.tmp
-
-# Web build output (python build_web.py)
-build_web/
-
-# Desktop build output (PyInstaller)
-build/
-
-# Browser version (npm install / npm run build); dist/ is also PyInstaller's output
+# npm install / npm run build
 node_modules/
 dist/

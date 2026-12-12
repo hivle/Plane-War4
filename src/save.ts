@@ -1,6 +1,6 @@
 /** Settings and high scores, kept as JSON in the browser's localStorage.
- *  The key and layout are the same as the old pygame web build, so existing
- *  scores and unlocked stages carry over. */
+ *  The key and layout are the same as the original Python version's web build, so
+ *  scores and unlocked stages from it carry over. */
 import { DIFFICULTIES, STAGES, type Difficulty } from './config';
 
 const STORAGE_KEY = 'plane-war-save';

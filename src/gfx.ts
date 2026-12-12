@@ -148,8 +148,8 @@ export function sub(src: Tex, x: number, y: number, w: number, h: number): Tex {
 const pixels = (t: Tex): ImageData => t.canvas.getContext('2d')!.getImageData(0, 0, t.w, t.h);
 
 /** Which source pixel each output pixel copies when a row of `s` pixels is stretched
- *  to `d` pixels. This is the same stepping rule pygame uses, so scaled sprites (and
- *  their hitboxes) come out pixel-for-pixel the same as in the original game. */
+ *  to `d` pixels. This is the stepping rule of pygame, which the original Python version
+ *  was built on, so scaled sprites (and their hitboxes) are pixel-for-pixel the same as in it. */
 function stretchMap(s: number, d: number): Int32Array {
   const map = new Int32Array(d);
   let src = 0, err = 2 * s - 2 * d;
@@ -251,7 +251,7 @@ export function outlined(src: Tex, color: RGB): Tex {
 
 /** Turned copy: `degrees` anticlockwise, on a canvas grown to fit, no smoothing.
  *  Quarter turns are exact; other angles use pygame's fixed-point method, so turned
- *  sprites (rockets, angled shots) match the original game pixel for pixel. */
+ *  sprites (rockets, angled shots) match the original Python version pixel for pixel. */
 export function rotate(src: Tex, degrees: number): Tex {
   const a = ((degrees % 360) + 360) % 360;
   const from = new Uint32Array(pixels(src).data.buffer);

@@ -42,8 +42,8 @@ const SFX_FILES = [
   'wave', 'boss_warning', 'game_over', 'phase', 'menu_move', 'menu_select', 'menu_back',
 ];
 
-/** Music files in resources/sound/. Stage 1 shares the stage 2 track: the original
- *  stage 1 music is a Street Fighter tune that isn't ours to publish on the web. */
+/** Music files in resources/sound/. Stage 1 has no track of its own yet and shares
+ *  stage 2's. */
 const MUSIC_FILES: Record<C.MusicTrack, string> = {
   game: 'stage2', menu: 'menu', stage2: 'stage2', stage3: 'stage3', boss: 'boss',
 };
