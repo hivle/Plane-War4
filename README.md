@@ -6,26 +6,14 @@ a three-phase boss, power-ups, combos, high scores and a complete menu system.
 
 ## Play in your browser
 
-**https://hivle.github.io/plane-war/** (no download). The same pygame game runs
-in the browser using [pygbag](https://pygame-web.github.io/). The first visit
-downloads about 15-25 MB; click the game once to start it and turn the sound on.
+**https://hivle.github.io/plane-war/** (no download, nothing to install).
 
-Differences from the desktop version: settings and high scores are kept in
-your browser, there's no Quit or Fullscreen option (use the web page's own),
-and stage 1 plays the stage 2 music.
-
-To build the web version yourself: `pip install pygbag`, then
-`python build_web.py --serve` and open http://localhost:8000. It is rebuilt
-and published automatically on every update to `main`
-(see `.github/workflows/web.yml`).
-
-## New browser version (TypeScript + Phaser)
-
-The game is being moved off Python so it runs at full speed in a browser. The
-new version lives in `src/` and is a straight port of the Python game: same
-stages, enemies, bosses, numbers and art, with sprites and hitboxes that match
-the pygame version pixel for pixel. It uses [Phaser](https://phaser.io/) for
-drawing, sound and input, and [Vite](https://vite.dev/) to build.
+The browser version is a rewrite of the game in TypeScript, in `src/`, using
+[Phaser](https://phaser.io/) for drawing, sound and input and
+[Vite](https://vite.dev/) to build. It is a straight port of the Python game
+below: same stages, enemies, bosses, numbers and art, with sprites and hitboxes
+that match the pygame version pixel for pixel. It is rebuilt and published
+automatically on every update to `main` (see `.github/workflows/web.yml`).
 
 ```
 npm install        # once (needs Node.js 20 or newer)
@@ -33,13 +21,18 @@ npm run dev        # play it at the address it prints, reloads as you edit
 npm run build      # make the website in dist/
 ```
 
-Until the website is switched over, the address above still serves the pygame
-build. Not done yet in the new version: touch controls for phones, and a
-fullscreen option.
-
 Where things are: `src/config.ts` holds every tuning number, `src/game.ts` the
 waves, collisions and scoring, `src/entities.ts` the player, enemies and bosses,
 `src/screens.ts` the menus, and `src/assets.ts` the list of art and sound files.
+
+Differences from the desktop version: settings and high scores are kept in
+your browser, there's no Quit or Fullscreen option, stage 1 plays the stage 2
+music, and a run in progress carries over if the games site reopens the game in
+a new tab. Not done yet: touch controls for phones.
+
+The rest of this page describes the original Python desktop game, which is
+still here and still runs. A change to how the game plays has to be made in
+both until the Python version is retired.
 
 ## Requirements
 
