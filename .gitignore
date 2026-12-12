@@ -15,6 +15,9 @@ save_data.json.tmp
 # Web build output (python build_web.py)
 build_web/
 
-# Browser version (npm install / npm run build)
+# Desktop build output (PyInstaller)
+build/
+
+# Browser version (npm install / npm run build); dist/ is also PyInstaller's output
 node_modules/
 dist/
