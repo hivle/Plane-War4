@@ -70,3 +70,9 @@ they need exact pitches.
 - **Kenney** (kenney.nl): CC0 packs; most of the current pick-ups, maps and sound effects come from here.
 - **OpenGameArt** (opengameart.org): the two bosses and the music come from here. Check each page's licence.
 - **ChipTone** (sfbgames.itch.io/chiptone): make your own retro sound effects (CC0).
+
+## Browser version: `.mp3` copies of every sound
+
+The browser version offers each sound as `.ogg` and as `.mp3`, because some
+browsers (older Safari) can't play `.ogg`. If you replace a sound, replace both
+files, e.g. `ffmpeg -i hit.ogg -q:a 4 hit.mp3`.

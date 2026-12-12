@@ -19,6 +19,28 @@ To build the web version yourself: `pip install pygbag`, then
 and published automatically on every update to `main`
 (see `.github/workflows/web.yml`).
 
+## New browser version (TypeScript + Phaser)
+
+The game is being moved off Python so it runs at full speed in a browser. The
+new version lives in `src/` and is a straight port of the Python game: same
+stages, enemies, bosses, numbers and art, with sprites and hitboxes that match
+the pygame version pixel for pixel. It uses [Phaser](https://phaser.io/) for
+drawing, sound and input, and [Vite](https://vite.dev/) to build.
+
+```
+npm install        # once (needs Node.js 20 or newer)
+npm run dev        # play it at the address it prints, reloads as you edit
+npm run build      # make the website in dist/
+```
+
+Until the website is switched over, the address above still serves the pygame
+build. Not done yet in the new version: touch controls for phones, and a
+fullscreen option.
+
+Where things are: `src/config.ts` holds every tuning number, `src/game.ts` the
+waves, collisions and scoring, `src/entities.ts` the player, enemies and bosses,
+`src/screens.ts` the menus, and `src/assets.ts` the list of art and sound files.
+
 ## Requirements
 
 - Python 3.8+

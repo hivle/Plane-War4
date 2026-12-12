@@ -1,0 +1,173 @@
+/** Every tuning number and shared constant lives here, so balancing the game
+ *  never means hunting through the code. */
+
+export type RGB = readonly [number, number, number];
+
+// --- Window ----------------------------------------------------------------
+export const WIDTH = 450;
+export const HEIGHT = 700;
+export const MAX_DT = 1 / 30;         // cap a frame's time step so a hitch can't teleport sprites
+export const TITLE = 'Plane War';
+export const CLICK_GUARD_MS = 300;    // ignore clicks this long after a screen changes
+
+// --- Colours -----------------------------------------------------------------
+export const WHITE: RGB = [255, 255, 255];
+export const BLACK: RGB = [0, 0, 0];
+export const GREY: RGB = [190, 190, 200];
+export const DARK_GREY: RGB = [110, 110, 125];
+export const HIGHLIGHT: RGB = [255, 220, 60];     // selected menu item
+export const RED: RGB = [235, 60, 60];
+export const GREEN: RGB = [90, 220, 110];         // reserved for score rings
+export const BLUE: RGB = [60, 120, 255];
+export const CYAN: RGB = [80, 220, 240];
+export const ORANGE: RGB = [255, 150, 40];
+export const PURPLE: RGB = [175, 90, 230];
+export const MAGENTA: RGB = [255, 70, 140];       // reserved for enemy orbs
+export const PANEL: RGB = [10, 14, 30];
+
+// --- Text sizes (the game font only looks right at these sizes) ----------------
+export const TEXT_TINY = 10;
+export const TEXT_SMALL = 16;
+export const TEXT_MEDIUM = 20;
+export const TEXT_LARGE = 30;
+export const TEXT_TITLE = 40;
+
+// --- Player --------------------------------------------------------------------
+export const PLAYER_WIDTH = 50;
+// From the original game: the plane narrows while moving left/right (banking) and
+// shortens while moving up/down. Same proportions as the original 43 and 45 out of 50.
+export const PLAYER_BANK = 43 / 50;
+export const PLAYER_PITCH = 45 / 50;
+export const PLAYER_SPEED = 400;      // px/s
+export const BOOST_MULT = 1.5;        // Shift speed multiplier (600 px/s)
+export const ENERGY_MAX = 100;
+export const ENERGY_DRAIN = 30;       // per second while boosting
+export const ENERGY_REGEN = 10;       // per second, only while Shift is released
+export const LOW_ENERGY = 30;         // "LOW ENERGY" flashes below this
+export const PLAYER_HEALTH = 100;
+export const CONTACT_DAMAGE = 20;     // flying into an enemy
+export const CORE_HITBOX = 0.6;       // enemy shots only hit the middle 60% of the plane
+export const MAX_BOMBS = 3;
+
+// --- Player weapons ---------------------------------------------------------------
+export const FIRE_INTERVAL = 0.1;     // 10 volleys per second
+export const RAPID_FIRE_MULT = 0.67;  // interval multiplier while RAPID is active (x1.5 fire rate)
+export const BULLET_SPEED = 800;      // clearly faster than the boosted plane (600)
+export const BULLET_DAMAGE = 1;
+// [x offset from the nose, angle in degrees] for each stream. Every level fires
+// everything the level before it did, so damage never goes down when you level up.
+export const WEAPON_PATTERNS: Record<number, [number, number][]> = {
+  1: [[0, 0]],
+  2: [[-8, 0], [8, 0]],
+  3: [[-8, 0], [8, 0], [-16, -6], [16, 6]],
+  4: [[-5, 0], [5, 0], [-15, 0], [15, 0], [-20, -7], [20, 7]],
+};
+export const MAX_WEAPON_LEVEL = 4;
+export const MISSILE_INTERVAL = 0.55; // seconds between homing-missile pairs
+export const MISSILE_SPEED = 520;
+export const MISSILE_TURN = 5.0;      // radians per second
+export const MISSILE_DAMAGE = 3;
+
+// --- Bombs -------------------------------------------------------------------------
+export const BOMB_DAMAGE = 30;        // to every enemy on screen the shockwave reaches
+export const BOMB_INVULN = 1.5;
+export const BOMB_LOCKOUT = 1.0;      // seconds before another bomb can be dropped
+export const SHOCKWAVE_TIME = 0.45;   // seconds for the shockwave to reach full size
+export const SHOCKWAVE_RADIUS = 520;
+
+// --- Power-ups (seconds) -------------------------------------------------------
+export const RAPID_TIME = 8, RAPID_CAP = 16;       // each pick-up adds time, up to the cap
+export const MISSILE_TIME = 12, MISSILE_CAP = 24;
+export const SHIELD_TIME = 8;                      // a pick-up resets the timer
+export const OVERDRIVE_TIME = 6;                   // ENERGY pick-up: free boosting
+export const HEAL_AMOUNT = 30;
+export const MAX_POWER_BONUS = 2000;               // POWER at max level
+export const FULL_HEALTH_BONUS = 500;              // REPAIR at full health
+export const FULL_BOMBS_BONUS = 1000;              // BOMB with 3 bombs held
+export const POWERUP_SPEED = 70;      // falling speed
+export const POWERUP_MAGNET = 90;     // pulled toward the player within this distance
+export const PITY_TIME = 40;          // if nothing has dropped for this long, the next kill drops
+export const TUTORIAL_KILL = 10;      // this kill of the run always drops POWER
+// Weapon level a player "should" have on each wave; POWER drops more often when behind.
+export const EXPECTED_LEVEL: Record<number, number> = { 1: 1, 2: 2, 3: 2, 4: 3, 5: 3, 6: 3, 7: 3, 8: 4 };
+
+// --- Score rings ----------------------------------------------------------------------
+export const RING_POINTS = 10;        // per ring, times the multiplier
+export const RING_ENERGY = 3;         // boost energy per ring
+export const RING_MULT_STEP = 0.05;   // multiplier gained per ring
+export const MAX_MULTIPLIER = 5.0;
+export const MULT_HOLD = 3.0;         // seconds without a ring before the multiplier starts to fall
+export const MULT_DECAY = 0.25;       // per second, down to x1.0
+export const RING_MAGNET = 90;        // px; doubled while boosting or in overdrive
+export const MAX_RINGS = 150;         // beyond this, rings pay out instantly
+
+// --- Enemies ---------------------------------------------------------------------
+// hp, speed (px/s), score, rings dropped, power-up drop chance
+export const FIGHTER = { hp: 8, speed: [170, 230] as const, score: 100, rings: 2, drop: 0.03, width: 56 };
+export const ACE = { hp: 14, score: 500, rings: 3, width: 56, cross_time: 4.5, fire_every: 1.4 };
+export const DRONE = { hp: 3, speed: 160, score: 60, rings: 1, drop: 0.03, width: 32, sway: 60, sway_speed: 2.6 };
+export const GUNSHIP = {
+  hp: 60, speed: 90, score: 1500, rings: 6, width: 58, hover_y: 130, hover_time: 10.0,
+  rocket_every: 2.2, spread_every: 2.6, fireball_every: 3.5,
+};
+// Shared by every boss: where it stops after flying in, the invulnerable pause
+// between phases, and the rings it drops.
+export const BOSS = { y: 150, break_time: 1.5, phase_rings: 8, death_rings: 20, score: 20000 };
+// Every boss also breathes waves of slow, spinning fireballs from both wings (Gunships
+// and the Ace fire smaller ones). They fan out downward and hang in the air, so the
+// longer the fight, the less room you have. count and every are per phase (1, 2, 3);
+// count is per wing.
+export const BOSS_FIREBALLS = {
+  speed: 70, fan: [15, 75] as const, count: [3, 4, 5] as const, every: [3.0, 2.6, 2.2] as const, first: 2.5,
+};
+export const FIREBALL_SPIN_TIME = 0.09;   // seconds per frame of a fireball's swirl
+
+export type BossKey = 'dreadnought' | 'carrier' | 'warlord';
+// One boss per stage. The Dreadnought is always the original airship from enemy.png
+// (art: null). The others use sprites/boss2.png and boss3.png.
+export const BOSSES: Record<BossKey, { name: string; hp: number; width: number; art: string | null; tint: RGB | null; about: string }> = {
+  dreadnought: { name: 'DREADNOUGHT', hp: 800, width: 110, art: null, tint: null, about: 'ROCKET VOLLEYS AND RING BURSTS' },
+  carrier: { name: 'CARRIER', hp: 1200, width: 130, art: 'boss2', tint: [0, 35, 95], about: 'LAUNCHES DRONE SQUADRONS' },
+  warlord: { name: 'WARLORD', hp: 1600, width: 130, art: 'boss3', tint: [95, 0, 55], about: 'SPIRAL STORMS AND HOMING ROCKETS' },
+};
+
+// --- Stages ------------------------------------------------------------------------
+// Each stage is 4 waves and a boss (BOSS_EVERY waves). After the last stage the run
+// loops back to stage 1 with tougher enemies.
+export type MusicTrack = 'game' | 'menu' | 'stage2' | 'stage3' | 'boss';
+export const STAGES: { name: string; background: string; music: MusicTrack; boss: BossKey }[] = [
+  { name: 'DESERT CANYON', background: 'background.jpg', music: 'game', boss: 'dreadnought' },
+  { name: 'COASTLINE', background: 'backgrounds/stage2.png', music: 'stage2', boss: 'carrier' },
+  { name: 'NIGHT FRONT', background: 'backgrounds/stage3.png', music: 'stage3', boss: 'warlord' },
+];
+export const LOOP_HP = 0.25;          // each loop through all stages adds 25% enemy hp...
+export const LOOP_SHOT_SPEED = 0.1;   // ...and 10% enemy shot speed
+export const ENEMY_BULLET_SPEED = 230;
+export const ROCKET_SPEED = 280;
+export const ORB_DAMAGE = 10;
+export const ROCKET_DAMAGE = 15;
+
+// --- Waves & difficulty -------------------------------------------------------------
+export const BOSS_EVERY = 5;          // a boss arrives on waves 5, 10, 15... (so a stage is 5 waves)
+export const WAVE_BREAK = 2.5;        // seconds of calm (with the WAVE banner) between waves
+export type Difficulty = 'easy' | 'normal' | 'hard';
+export interface Mods {
+  hp: number; shot_speed: number; damage: number; drops: number; score: number;
+  bombs: number; invuln: number; harsh: boolean;
+}
+export const DIFFICULTIES: Record<Difficulty, Mods> = {
+  // enemy hp, enemy shot speed, damage taken, drop chance, score multiplier,
+  // starting bombs, invulnerability after a hit (s), multiplier reset (not halved) when hit
+  easy: { hp: 0.75, shot_speed: 0.8, damage: 0.6, drops: 1.33, score: 0.75, bombs: 3, invuln: 1.5, harsh: false },
+  normal: { hp: 1.0, shot_speed: 1.0, damage: 1.0, drops: 1.0, score: 1.0, bombs: 2, invuln: 1.0, harsh: false },
+  hard: { hp: 1.3, shot_speed: 1.2, damage: 1.35, drops: 0.67, score: 1.5, bombs: 1, invuln: 0.8, harsh: true },
+};
+export const DIFFICULTY_NAMES = Object.keys(DIFFICULTIES) as Difficulty[];
+
+// --- Feedback ---------------------------------------------------------------------
+export const HITSTOP = { hurt: 0.05, gunship: 0.06, phase: 0.08, dead: 0.12, boss: 0.15 };   // freeze-frame lengths
+
+// --- World & HUD -------------------------------------------------------------------
+export const SCROLL_SPEED = 100;      // background scroll, px/s
+export const HUD_BAR_W = 100, HUD_BAR_H = 12;   // health/energy bar fill size (bottom right)
+export const HUD_FADE_SPEED = 1000;   // alpha per second when the plane flies over the HUD

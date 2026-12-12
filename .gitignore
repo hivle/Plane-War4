@@ -14,3 +14,7 @@ save_data.json.tmp
 
 # Web build output (python build_web.py)
 build_web/
+
+# Browser version (npm install / npm run build)
+node_modules/
+dist/
