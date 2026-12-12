@@ -1,0 +1,241 @@
+/** Carrying a run over to a new browser tab.
+ *
+ *  The games site can open this game in a new tab. That tab loads the game from
+ *  scratch, so about once a second the run in progress is written to the browser's
+ *  localStorage, and a game that starts just after the site left a "resume" note
+ *  picks the run up from there, paused.
+ *
+ *  A snapshot is plain JSON:
+ *      {"v": 2, "screen": "menu" | "playing" | "paused" | "gameover",
+ *       "run": {difficulty, startStage, game: {score, wave, timers...}, plan, banner,
+ *               shockwave, player: {...},
+ *               enemies / bullets / missiles / shots / rings / powerups:
+ *                   [{type, ...the object's own numbers}]}}
+ *  "run" is only there during a run. Explosions, sparks and score pop-ups are not
+ *  saved: they are over in a moment. */
+import type { App } from './app';
+import { IMG, POWER_KINDS, type PowerKind } from './assets';
+import { type Difficulty, WEAPON_PATTERNS } from './config';
+import {
+  Ace, Anim, Boss, Bullet, Carrier, Dreadnought, Drone, type Enemy, EnemyShot, type Entity, Fighter, Fireball, Gunship,
+  Missile, PowerUp, Ring, Rocket, Warlord,
+} from './entities';
+import { GameScreen } from './game';
+import { Vec, headingImage } from './gfx';
+import { GameOver } from './screens';
+
+const LIVE_KEY = 'plane-war-live';
+const RESUME_KEY = 'resume:';       // + the page's path; the site stores Date.now() there
+const RESUME_WINDOW_MS = 60_000;    // a resume note older than this is ignored
+const SAVE_EVERY = 1.0;             // seconds between snapshots
+const VERSION = 2;                  // 1 was the pygame build's layout
+
+type Data = Record<string, unknown>;
+type Fields = Record<string, unknown>;
+
+// The game screen's own numbers. Moving objects are saved separately, see dump().
+const GAME_FIELDS = ['score', 'kills', 'ringsCollected', 'shotsFired', 'shotsHit', 'multiplier', 'bestMultiplier',
+  'multHold', 'ringStep', 'ringStepTimer', 'timeAlive', 'fireTimer', 'missileTimer', 'bombLockout', 'bgY', 'bgIndex',
+  'fade', 'wave', 'waveTime', 'breakTimer', 'sinceDrop', 'bossGhost', 'deadTimer'];
+const GROUPS = ['enemies', 'bullets', 'missiles', 'shots', 'rings', 'powerups'];
+
+const vec = (v: unknown): Vec => {
+  const [x, y] = v as number[];
+  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('bad position');
+  return new Vec(x, y);
+};
+
+// Each kind of object: its name in a snapshot, its class, and how to make a blank one
+// (load() then fills in the saved values). More specific classes come first.
+const KINDS: [string, abstract new (...args: never[]) => Entity, (d: Data) => Entity][] = [
+  ['Fighter', Fighter, () => new Fighter(0, 1, false)],
+  ['Ace', Ace, () => new Ace(1, true)],
+  ['Drone', Drone, () => new Drone(0, 0, 1, 0)],
+  ['Gunship', Gunship, () => new Gunship(0, 1)],
+  ['Dreadnought', Dreadnought, () => new Dreadnought(1)],
+  ['Carrier', Carrier, () => new Carrier(1)],
+  ['Warlord', Warlord, () => new Warlord(1)],
+  // a bolt's picture is turned to its flight angle (0 = straight up)
+  ['Bullet', Bullet, (d) => { const v = vec(d.vel); return new Bullet(0, 0, Math.round(Math.atan2(v.x, -v.y) * 180 / Math.PI)); }],
+  ['Missile', Missile, () => new Missile(0, 0, 1)],
+  ['Fireball', Fireball, () => new Fireball(new Vec(), new Vec(), 0)],
+  ['Rocket', Rocket, (d) => new Rocket(new Vec(), vec(d.vel), 0)],
+  ['EnemyShot', EnemyShot, () => new EnemyShot(new Vec(), new Vec(), 0)],
+  ['Ring', Ring, () => new Ring(new Vec())],
+  ['PowerUp', PowerUp, (d) => {
+    if (!POWER_KINDS.includes(d.kind as PowerKind)) throw new Error('bad power-up');
+    return new PowerUp(d.kind as PowerKind, new Vec());
+  }],
+];
+
+const isTable = (v: unknown): v is Record<string, number> =>
+  !!v && Object.getPrototypeOf(v) === Object.prototype && Object.values(v as object).every((n) => typeof n === 'number');
+
+// ------------------------------------------------------------------ objects ---
+
+/** An object's plain values: numbers, text, positions, animations and timer tables.
+ *  Pictures, masks and links to other objects are left out and rebuilt on loading. */
+function dump(obj: object, type: string): Data {
+  const out: Data = { type };
+  for (const [name, value] of Object.entries(obj)) {
+    if (value instanceof Vec) out[name] = [value.x, value.y];
+    else if (value instanceof Anim) out[name] = [value.index, value.timer, value.done, value.frameTime];
+    else if (value === null || ['boolean', 'number', 'string'].includes(typeof value)) out[name] = value;
+    else if (isTable(value)) out[name] = { ...value };
+  }
+  return out;
+}
+
+/** Put saved values back into a freshly made object and fix up its picture. */
+function load<T extends Entity>(obj: T, data: Data): T {
+  const fields = obj as unknown as Fields;
+  for (const [name, value] of Object.entries(data)) {
+    if (name === 'type' || !(name in fields)) continue;
+    const old = fields[name];
+    if (old instanceof Vec) {
+      const v = vec(value);
+      old.set(v.x, v.y);
+    } else if (old instanceof Anim) {
+      const [index, timer, done, frameTime] = value as [number, number, boolean, number];
+      if (![index, timer, frameTime].every(Number.isFinite) || frameTime <= 0) throw new Error('bad animation');
+      old.index = Math.abs(Math.trunc(index)) % old.frames.length;
+      old.timer = timer;
+      old.done = !!done;
+      (old as { frameTime: number }).frameTime = frameTime;
+    } else if (isTable(old)) {
+      if (isTable(value)) Object.assign(old, value);
+    } else if (value === null || old === null || typeof value === typeof old) {
+      if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('bad number');
+      if (typeof value !== 'object' || value === null) fields[name] = value;
+    }
+  }
+  const anim = (fields.anim ?? fields.spin) as Anim | null | undefined;
+  if (anim instanceof Anim) obj.setImage(anim.frames[anim.index]);
+  else if (obj instanceof Missile) obj.setImage(headingImage(IMG.missile, obj.vel));
+  else obj.sync();
+  return obj;
+}
+
+// ----------------------------------------------------------------- snapshot ---
+
+/** What is on screen now, ready to be saved. */
+function snapshot(app: App): Data {
+  const game = app.screens.find((s): s is GameScreen => s instanceof GameScreen);
+  const over = app.screens.find((s): s is GameOver => s instanceof GameOver);
+  if (!game) return { v: VERSION, screen: 'menu' };
+  if (over) {
+    if (!over.enteringName) return { v: VERSION, screen: 'gameover' };    // score already dealt with: nothing left to carry over
+    return { v: VERSION, screen: 'gameover', run: dumpRun(game) };
+  }
+  return { v: VERSION, screen: app.top === game ? 'playing' : 'paused', run: dumpRun(game) };
+}
+
+function dumpRun(game: GameScreen): Data {
+  const g = game as unknown as Fields;
+  const enemies = g.enemies as Enemy[];
+  const run: Data = {
+    difficulty: game.difficulty,
+    startStage: game.startStage,
+    game: Object.fromEntries(GAME_FIELDS.map((name) => [name, g[name]])),
+    plan: g.plan,
+    banner: g.banner,
+    shockwave: null,
+    player: dump(game.player, 'Player'),
+  };
+  const wave = g.shockwave as { centre: Vec; radius: number; hit: Set<Enemy> } | null;
+  if (wave) {     // a bomb's ring that is still spreading
+    run.shockwave = [wave.centre.x, wave.centre.y, wave.radius, enemies.flatMap((e, i) => (wave.hit.has(e) ? [i] : []))];
+  }
+  for (const group of GROUPS) {
+    run[group] = (g[group] as Entity[])
+      // a bolt that has already hit is only an impact flash by now
+      .filter((s) => s.alive && !(s instanceof Bullet && s.exploding))
+      .map((s) => dump(s, KINDS.find(([, cls]) => s instanceof cls)![0]));
+  }
+  return run;
+}
+
+/** A new game screen that continues the saved run. Throws if the snapshot is unusable. */
+function loadRun(app: App, run: Data): GameScreen {
+  const game = new GameScreen(app, run.difficulty as Difficulty, Math.trunc(Number(run.startStage)) || 0);
+  const g = game as unknown as Fields;
+  const saved = run.game as Fields;
+  for (const name of GAME_FIELDS) {
+    const value = saved[name];
+    if (!(typeof value === 'number' && Number.isFinite(value)) && !(name === 'deadTimer' && value === null)) {
+      throw new Error(`bad ${name}`);
+    }
+    g[name] = value;
+  }
+  const map = g.bgIndex as number;
+  if (!Number.isInteger(map) || map < 0 || map >= IMG.backgrounds.length) throw new Error('bad map');
+  g.plan = (run.plan as [number, string][]).map(([when, kind]) => [Number(when), String(kind)]);
+  const banner = run.banner as { title: string; sub: string; color: number[]; left: number } | null;
+  g.banner = banner ? { title: String(banner.title), sub: String(banner.sub), color: banner.color.map(Number), left: Number(banner.left) } : null;
+  load(game.player, run.player as Data);
+  if (!(game.player.weapon in WEAPON_PATTERNS)) throw new Error('bad weapon level');
+  for (const group of GROUPS) {
+    g[group] = (run[group] as Data[]).map((data) => {
+      const kind = KINDS.find(([name]) => name === data.type);
+      if (!kind) throw new Error('unknown object');
+      return load(kind[2](data), data);
+    });
+  }
+  const enemies = g.enemies as Enemy[];
+  game.boss = (enemies.find((e) => e instanceof Boss) as Boss | undefined) ?? null;
+  if (run.shockwave) {
+    const [x, y, radius, hit] = run.shockwave as [number, number, number, number[]];
+    g.shockwave = { centre: vec([x, y]), radius: Number(radius), hit: new Set(hit.map((i) => enemies[i]).filter(Boolean)) };
+  }
+  return game;
+}
+
+// ---------------------------------------------------------- browser storage ---
+
+let timer = 0;
+let lastScreen: unknown = null;
+
+/** Called every frame: writes a snapshot about once a second, and at once when the
+ *  screen changes (so a pause is saved the moment it happens). */
+export function autosave(app: App, dt: number): void {
+  try {
+    timer -= dt;
+    const snap = snapshot(app);
+    if (timer > 0 && snap.screen === lastScreen) return;
+    timer = SAVE_EVERY;
+    lastScreen = snap.screen;
+    localStorage.setItem(LIVE_KEY, JSON.stringify(snap));
+  } catch {
+    // storage blocked or full: the game still works
+  }
+}
+
+/** At startup: if the site has just asked for the game to carry on in this tab,
+ *  restore the saved run (paused) and return true. Otherwise, or if anything at all
+ *  goes wrong, return false and the game starts as usual. */
+export function resume(app: App): boolean {
+  let game: GameScreen;
+  let screen: unknown;
+  try {
+    const key = RESUME_KEY + location.pathname;
+    const note = localStorage.getItem(key);
+    const asked = note === null ? NaN : Number(note);
+    const age = Date.now() - asked;
+    if (!(age >= 0 && age < RESUME_WINDOW_MS)) return false;
+    localStorage.removeItem(key);
+    const snap = JSON.parse(localStorage.getItem(LIVE_KEY) || 'null') as Data | null;
+    if (!snap || snap.v !== VERSION || !snap.run) return false;
+    game = loadRun(app, snap.run as Data);
+    screen = snap.screen;
+  } catch {
+    return false;
+  }
+  app.reset(game);
+  if (screen === 'gameover') {
+    (game as unknown as Fields).deadTimer = 0;
+    app.push(new GameOver(app, game));
+  } else {
+    game.pause();       // (a plane that is already exploding can't pause: that plays out)
+  }
+  return true;
+}

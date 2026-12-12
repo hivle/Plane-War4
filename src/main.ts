@@ -5,6 +5,7 @@ import { App } from './app';
 import * as assets from './assets';
 import { HEIGHT, MAX_DT, WIDTH } from './config';
 import * as gfx from './gfx';
+import * as live from './live';
 import { Painter } from './painter';
 import { MainMenu } from './screens';
 import type { GameEvent } from './ui';
@@ -52,7 +53,7 @@ class Game extends Phaser.Scene {
     assets.initSounds(this, this.app.settings.sfx_volume);
     this.painter = new Painter(this);
     this.listen();
-    this.app.push(new MainMenu(this.app));
+    if (!live.resume(this.app)) this.app.push(new MainMenu(this.app));    // carry on a run from another tab, if asked
     assets.loadRestOfMusic(this);
     // Handy when testing from the browser console.
     const hooks = window as unknown as Record<string, unknown>;
@@ -91,7 +92,9 @@ class Game extends Phaser.Scene {
     const events = this.events_;
     this.events_ = [];
     for (const ev of events) app.handle(ev);
-    app.top?.update(Math.min(delta / 1000, MAX_DT));
+    const dt = Math.min(delta / 1000, MAX_DT);
+    app.top?.update(dt);
+    live.autosave(app, dt);
     app.draw(this.painter);
   }
 }

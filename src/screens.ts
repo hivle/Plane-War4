@@ -502,6 +502,11 @@ export class GameOver extends MenuScreen {
     assets.play('game_over');
   }
 
+  /** True while the player is still typing initials for a new high score. */
+  get enteringName(): boolean {
+    return this.entering;
+  }
+
   retry(): void {
     startGame(this.app, this.game.difficulty, this.game.startStage);
   }
